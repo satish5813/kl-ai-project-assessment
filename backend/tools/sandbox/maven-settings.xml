@@ -1,0 +1,11 @@
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <proxies>
+    <proxy>
+      <id>sandbox</id>
+      <active>true</active>
+      <protocol>https</protocol>
+      <host>pa-sandbox-proxy</host>
+      <port>3128</port>
+    </proxy>
+  </proxies>
+</settings>

@@ -1,0 +1,7 @@
+data/
+.venv/
+.env
+__pycache__/
+*.pyc
+app/static/
+.pytest_cache/

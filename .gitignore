@@ -1,0 +1,29 @@
+# Never commit: student data, passwords, keys, team workspaces (all live in backend/data/)
+backend/data/
+backend/.env
+.env
+*.db
+*.sqlite3
+secret.key
+worker_key.txt
+initial_admin.txt
+sonarqube.json
+
+# Made on each machine
+backend/.venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+vscode-extension/node_modules/
+backend/app/static/
+dist/
+backend/tools/semgrep/tmp/
+
+# Downloaded separately (too big for GitHub): see README, "Checking tools"
+backend/tools/jplag/*.jar
+
+# Personal Claude Code settings
+.claude/settings.local.json

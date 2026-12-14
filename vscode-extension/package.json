@@ -1,0 +1,35 @@
+{
+  "name": "kl-portal",
+  "displayName": "KL Project Portal",
+  "description": "Keeps your project folder in step with your team workspace on the KL AI Project Assessment portal, reports each compile and run, and shows the portal's live review beside your code.",
+  "version": "0.1.0",
+  "publisher": "kl-university",
+  "license": "UNLICENSED",
+  "engines": { "vscode": "^1.93.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "kl.connect", "title": "KL: Connect to the portal" },
+      { "command": "kl.link", "title": "KL: Link this folder to my team workspace" },
+      { "command": "kl.sync", "title": "KL: Sync now" },
+      { "command": "kl.showReview", "title": "KL: Show the live review" },
+      { "command": "kl.unlink", "title": "KL: Stop syncing this folder" },
+      { "command": "kl.disconnect", "title": "KL: Sign out of the portal" }
+    ],
+    "configuration": {
+      "title": "KL Project Portal",
+      "properties": {
+        "klPortal.url": { "type": "string", "default": "http://localhost:8000", "description": "The portal's address." },
+        "klPortal.pullSeconds": { "type": "number", "default": 60, "minimum": 20, "description": "How often to fetch your teammates' changes, in seconds." },
+        "klPortal.reportRuns": { "type": "boolean", "default": true, "description": "Send each compile and run in the terminal (command, exit code and output) to the portal, where your team and teacher see it." },
+        "klPortal.uploadEnvFiles": { "type": "boolean", "default": false, "description": "Also sync .env files. They often hold passwords, so they stay on this computer unless you turn this on." }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/core.test.js",
+    "package": "npx --yes @vscode/vsce@3 package --allow-missing-repository --skip-license --out kl-portal.vsix"
+  }
+}

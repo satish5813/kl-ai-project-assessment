@@ -1,0 +1,73 @@
+family: software
+total: 100
+criteria:
+  - key: requirements
+    title: Problem and requirements
+    marks: 15
+    agent: business_analyst
+    levels:
+      - No stated problem or requirements.
+      - Problem is stated; requirements are vague and mostly not built.
+      - Main requirements are stated and some are visibly built.
+      - Requirements are clear and most are built and described.
+      - Requirements are clear, complete, and all are built and traceable in the code.
+  - key: design
+    title: Technical design and architecture
+    marks: 20
+    agent: architecture
+    levels:
+      - No structure; everything is in one place.
+      - Minimal structure with serious design or security problems.
+      - Some separation of concerns; a few design or security problems.
+      - Clear layers and modules; minor problems only.
+      - Clean, well-separated design with safe handling of input and secrets.
+  - key: implementation
+    title: Implementation and code quality
+    marks: 20
+    agent: code_quality
+    levels:
+      - Very little working code.
+      - Code exists but is hard to read, with many defects.
+      - Readable in parts; several quality problems.
+      - Readable and consistent; few problems.
+      - Clean, consistent, well-factored code with sound error handling.
+  - key: testing
+    title: Testing and verification
+    marks: 15
+    agent: testing
+    levels:
+      - No tests.
+      - A few tests that cover little.
+      - Tests cover some main features.
+      - Tests cover most features.
+      - Thorough tests with automated runs on every change.
+  - key: documentation
+    title: Documentation
+    marks: 10
+    agent: business_analyst
+    levels:
+      - No documentation.
+      - A short description only.
+      - Describes the project and how to run it.
+      - Clear setup, usage and structure.
+      - Complete, with setup, usage, structure and known limitations.
+  - key: originality
+    title: Originality
+    marks: 10
+    agent: null
+    levels:
+      - More than 60% matches another project.
+      - 40% to 60% matches another project.
+      - 25% to 40% matches another project.
+      - 10% to 25% matches another project.
+      - Under 10% matches any other project.
+  - key: teamwork
+    title: Team process and contribution
+    marks: 10
+    agent: null
+    levels:
+      - No usable history.
+      - One person did nearly everything, in very few commits.
+      - Uneven contribution or work done in a few large commits.
+      - Most members contribute steadily.
+      - All members contribute steadily over many days.
