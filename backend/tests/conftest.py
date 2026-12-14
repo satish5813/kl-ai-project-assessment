@@ -4,8 +4,10 @@ import tempfile
 from pathlib import Path
 
 _DATA = tempfile.mkdtemp(prefix="pa-test-")
+# TEST_DATABASE_URL runs the tests on PostgreSQL (an empty database: every test drops and makes the tables).
 os.environ.update(DATA_DIR=_DATA, RUN_WORKER="0", GEMINI_API_KEY="", GITHUB_CLIENT_ID="",
-                  ADMIN_LOGIN="admin", ADMIN_PASSWORD="test-admin-pass", DATABASE_URL=f"sqlite:///{_DATA}/t.db")
+                  ADMIN_LOGIN="admin", ADMIN_PASSWORD="test-admin-pass",
+                  DATABASE_URL=os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_DATA}/t.db")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

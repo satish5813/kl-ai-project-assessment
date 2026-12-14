@@ -33,6 +33,21 @@ def team_id(name="Team 01") -> int:
         return db.query(Team).filter(Team.name == name).one().id
 
 
+def test_sandbox_images_built_while_the_portal_runs_are_found(monkeypatch):
+    """The run servers ask Docker again every minute, so an image the admin builds later is offered without a restart."""
+    from app.pipeline import apprun
+    built = {"pa-sandbox-python:1"}
+    monkeypatch.setattr(sandbox, "_available", None)  # the real cached answers come back after the test
+    monkeypatch.setattr(apprun, "_ready", None)
+    monkeypatch.setattr(sandbox, "_has_image", lambda image: image in built)
+    monkeypatch.setattr(apprun, "_has_image", lambda image: image in built)
+    monkeypatch.setattr(sandbox.shutil, "which", lambda name: "/usr/bin/docker")
+    assert workspace_run.caps(refresh=True) == {"python", "check"}
+    built |= {"pa-sandbox-java:1", sandbox.PROXY_IMAGE}
+    assert workspace_run.caps() == {"python", "check"}  # between the minute checks the answer is kept
+    assert workspace_run.caps(refresh=True) == {"python", "java", "check"}
+
+
 def test_unsafe_paths_are_refused():
     for bad in ("../x.py", "a/../../x", ".git/config", "CON.txt", "", "x" * 400, "a/b./c", "nul"):
         with pytest.raises(workspace.WorkspaceError):
@@ -397,6 +412,8 @@ def test_live_review_follows_the_work(ws, admin, monkeypatch):
     assert second["ai"]["summary"] == "A start." and second["ai"]["asked_by"] is None and second["ai_current"]
     assert second["ai"]["inr"] > 0 and second["ai_used_today"] == 1
     assert "test_app.py" in calls[0] and "F401" in calls[0]
+    counted = next(i for i in second["checks"]["quality"]["items"] if i["name"] == "Automated test cases")
+    assert counted["measured"] == 1  # the live checklist counts the test cases, as the full review does
     # nothing changed since: asking again is refused; the next automatic one waits for the interval
     again = alice.post("/api/student/workspace/live-review/ai")
     assert again.status_code == 409
@@ -537,6 +554,51 @@ def test_runs_wait_in_one_queue_that_other_servers_take_from(ws, monkeypatch):
     assert names["lab-2"]["done"] == 1 and names["lab-3"]["online"] and admin_view["running"] == 1
     with SessionLocal() as db:
         assert runqueue.overview(db)["last_hour"]["runs"] == 1
+
+
+def test_many_servers_asking_at_once_never_share_a_run(ws):
+    """Twelve servers ask for runs at the same moment, again and again, while some runs wait to be taken back from a
+    server that went quiet: every run goes to exactly one server, once. With TEST_DATABASE_URL set to PostgreSQL this
+    is the real claim race between machines."""
+    import threading
+    from datetime import timedelta
+
+    from app import runqueue
+    from app.db import now
+    from app.models import RunJob, User
+
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.login_id == "s1").one()
+        quiet = now() - timedelta(seconds=config.RUN_STALE_SECONDS + 5)
+        db.add_all([RunJob(team_id=user.team_id, user_id=user.id, mode="file", path="app.py", needs="python")
+                    for _ in range(80)])
+        db.add_all([RunJob(team_id=user.team_id, user_id=user.id, mode="file", path="app.py", needs="python",
+                           status="running", worker="gone", heartbeat_at=quiet, attempts=1) for _ in range(20)])
+        db.commit()
+    taken, start = [], threading.Barrier(12)
+
+    def server(name):
+        start.wait()
+        with SessionLocal() as db:
+            while True:
+                job = runqueue.claim(db, name, {"python"})
+                if job:
+                    taken.append((job.id, name))
+                elif not db.query(RunJob).filter(RunJob.status != "running").count() and \
+                        not db.query(RunJob).filter(RunJob.worker == "gone").count():
+                    return
+
+    threads = [threading.Thread(target=server, args=(f"lab-{n}",)) for n in range(12)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    ids = [job_id for job_id, _ in taken]
+    assert len(ids) == 100 == len(set(ids)), "a run was given to two servers"
+    with SessionLocal() as db:
+        jobs = {j.id: j for j in db.query(RunJob).all()}
+    assert all(jobs[job_id].worker == name and jobs[job_id].status == "running" for job_id, name in taken)
+    assert sorted(j.attempts for j in jobs.values()) == [1] * 80 + [2] * 20
 
 
 def test_live_checks_go_through_the_queue_to_any_server(ws, monkeypatch):

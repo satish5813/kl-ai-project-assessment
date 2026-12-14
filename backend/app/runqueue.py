@@ -215,18 +215,21 @@ def mark_version(job_id: int, team_id: int) -> None:
 def sweep(db) -> None:
     """Runs whose server went quiet go back in the queue once; after that they end with a message."""
     stale = now() - timedelta(seconds=config.RUN_STALE_SECONDS)
-    for job in db.query(RunJob).filter(RunJob.status == "running", RunJob.heartbeat_at < stale).all():
-        if job.attempts < 2:
-            job.status, job.worker, job.prefer_worker = "queued", None, None
-            job.note = "The sandbox server running it stopped answering, so it is waiting for another one."
+    quiet = (RunJob.status == "running", RunJob.heartbeat_at < stale)
+    for job_id, mode, team_id, attempts in db.query(RunJob.id, RunJob.mode, RunJob.team_id, RunJob.attempts) \
+            .filter(*quiet).all():
+        if attempts < 2:
+            values = {"status": "queued", "worker": None, "prefer_worker": None,
+                      "note": "The sandbox server running it stopped answering, so it is waiting for another one."}
         else:
-            job.status, job.ok, job.finished_at = "done", False, now()
-            job.note = "The run was lost twice because the sandbox servers stopped answering. Start it again."
-            if job.mode == "check":
-                from . import live_review
-                db.commit()
-                live_review.store(job.team_id, {"error": live_review.FAILED})
-    db.commit()
+            values = {"status": "done", "ok": False, "finished_at": now(),
+                      "note": "The run was lost twice because the sandbox servers stopped answering. Start it again."}
+        # Only if it is still quiet: another server's sweep may have put it back and a third server taken it since.
+        won = db.execute(update(RunJob).where(RunJob.id == job_id, *quiet).values(**values)).rowcount
+        db.commit()
+        if won and attempts >= 2 and mode == "check":
+            from . import live_review
+            live_review.store(team_id, {"error": live_review.FAILED})
 
 
 # ------------------------------------------------------------------ running on the portal server itself
@@ -260,7 +263,7 @@ def _local_loop(index: int) -> None:
                 time.sleep(5)
                 continue
             if time.time() - caps_at > 60:
-                my_caps, caps_at = workspace_run.caps(), time.time()
+                my_caps, caps_at = workspace_run.caps(refresh=True), time.time()
             with SessionLocal() as db:
                 if time.time() - _said_at > 5:
                     _said_at = time.time()
