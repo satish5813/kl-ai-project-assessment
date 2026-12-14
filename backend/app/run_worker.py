@@ -83,7 +83,7 @@ class Worker:
         while True:
             try:
                 if time.time() - self.caps_at > 60:
-                    self.caps, self.caps_at = workspace_run.caps(), time.time()
+                    self.caps, self.caps_at = workspace_run.caps(refresh=True), time.time()
                 job = self.link.claim(self.caps, self.slots, self.busy) if self.caps else None
             except httpx.HTTPError as exc:
                 log.warning("the portal could not be reached: %s", exc)

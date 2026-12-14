@@ -231,7 +231,8 @@ def _tool_checks(team_id: int, root) -> dict:
     except Exception:
         shape = {}
     tests = [s for s in sources if s.is_test]
-    test_facts = {"test_files": len(tests), "executed": False, "files": [s.path for s in tests[:30]]}
+    test_facts = {"test_files": len(tests), "executed": False, "files": [s.path for s in tests[:30]],
+                  "test_functions": sum(len(code_review.TEST_FUNC.findall(s.text)) for s in tests)}
     try:
         checklist = quality.build(ctx, {"review": review, "tests": test_facts, "structure": shape})
     except Exception:

@@ -107,10 +107,10 @@ def prepare(team_id: int, mode: str, code: Path, data: Path) -> tuple[bool, str]
     return has_data, ""
 
 
-def caps() -> set[str]:
-    """The sandboxes this machine can run."""
-    found = set(sandbox.available())
-    if found and apprun.ready():
+def caps(refresh: bool = False) -> set[str]:
+    """The sandboxes this machine can run. refresh asks Docker again, so images built while it runs are found."""
+    found = set(sandbox.available(refresh))
+    if found and apprun.ready(refresh):
         found.add("app")
     found.add("check")  # the live checks need only this backend's own tools, no Docker
     return found
