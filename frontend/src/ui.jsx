@@ -67,42 +67,77 @@ export function Meter({ value, warnAt, badAt }) {
   )
 }
 
-const FLOW = [
-  ['Project input', ['snapshot', 'repo', 'type', 'structure']],
-  ['Checking tools', ['plagiarism', 'review', 'tests', 'sonar', 'ai']],
-  ['AI review agents', null],
-  ['Lead reviewer', ['lead']],
-  ['Interview', ['interview']],
-  ['Report', ['report']],
+// The review drawn as stations a project passes through, each one icon. Every stage belongs to one station.
+const STATIONS = [
+  { title: 'Locked', sub: 'Code snapshot', keys: ['snapshot', 'repo'], icon: 'lock' },
+  { title: 'Understood', sub: 'Type and structure', keys: ['type', 'structure'], icon: 'map' },
+  { title: 'Checked', sub: 'Code, security, copying', keys: ['plagiarism', 'review', 'sonar', 'ai'], icon: 'shield' },
+  { title: 'Ran', sub: 'Tests and the app', keys: ['tests', 'run'], icon: 'play' },
+  { title: 'AI review', sub: 'Reviewer agents', keys: null, icon: 'spark' },
+  { title: 'Scored', sub: 'Rubric out of 100', keys: ['lead'], icon: 'gauge' },
+  { title: 'Interview', sub: 'From your own code', keys: ['interview'], icon: 'chat' },
+  { title: 'Report', sub: 'Sent for approval', keys: ['report'], icon: 'doc' },
 ]
 
-/** The pipeline drawn as a flow: every box is one step, coloured by its live status. */
-export function Flow({ stages }) {
+const GLYPH = {
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  map: <><path d="M4 6.5l5-2 6 2 5-2v13l-5 2-6-2-5 2z" /><path d="M9 4.5v13M15 6.5v13" /></>,
+  shield: <><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" /></>,
+  play: <><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M10 8.5l5.5 3.5-5.5 3.5z" /></>,
+  spark: <><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z" /><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></>,
+  gauge: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5.5" /><circle cx="12" cy="17" r="1.2" /></>,
+  chat: <><path d="M4 5h16v11H9.5L5 20v-4H4z" /><path d="M8 9h8M8 12.5h5" /></>,
+  doc: <><path d="M6.5 3h7.5l4 4v14h-11.5z" /><path d="M14 3v4h4M9.5 12h5M9.5 16h5" /></>,
+}
+
+function stationState(items) {
+  if (items.some((s) => s.status === 'running')) return 'running'
+  if (items.some((s) => s.status === 'failed')) return 'failed'
+  if (items.every((s) => s.status === 'queued')) return 'queued'
+  if (items.every((s) => s.status === 'skipped')) return 'skipped'
+  if (items.every((s) => s.status !== 'queued')) return 'done'
+  return 'running'
+}
+
+/** The pipeline as an animated row of icons: done stations fill in, the one at work spins, and a pulse travels
+ *  along the line to it. `vertical` stacks them for narrow side panels. */
+export function Flow({ stages, vertical = false }) {
   if (!stages.some((s) => s.key)) return null
-  const groups = FLOW.map(([title, keys]) => ({
-    title,
-    items: stages.filter((s) => (keys ? keys.includes(s.key) : (s.key || '').startsWith('agent_'))),
-  })).filter((g) => g.items.length)
-  const state = (items) => (items.some((s) => s.status === 'running') ? 'running'
-    : items.every((s) => s.status === 'queued') ? 'queued'
-      : items.some((s) => s.status === 'failed') ? 'failed'
-        : items.every((s) => s.status !== 'queued') ? 'done' : 'running')
+  const known = new Set(STATIONS.flatMap((st) => st.keys || []))
+  const stations = STATIONS.map((st) => ({
+    ...st,
+    items: stages.filter((s) => {
+      const key = s.key || ''
+      if (!st.keys) return key.startsWith('agent_')
+      return st.keys.includes(key) || (st.icon === 'shield' && key && !known.has(key) && !key.startsWith('agent_'))
+    }),
+  })).filter((st) => st.items.length)
+  const states = stations.map((st) => stationState(st.items))
+  const running = stages.find((s) => s.status === 'running')
   return (
-    <div className="flow" role="img" aria-label="Review pipeline diagram">
-      {groups.map((g, i) => (
-        <div className="fgroup-wrap" key={g.title}>
-          {i > 0 && <span className={`farrow ${state(groups[i - 1].items) === 'done' ? 'on' : ''}`}>→</span>}
-          <div className={`fgroup ${state(g.items)}`}>
-            <div className="ftitle">{g.title}</div>
-            {g.items.map((s) => (
-              <div key={s.key} className={`fnode ${s.status} ${s.kind}`} title={s.proof || s.actor}>
-                <span className={`dot ${s.status}`}>{MARK[s.status] || ''}</span>
-                <span>{s.name}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+    <div className="rf-wrap">
+      <ol className={`rf ${vertical ? 'vertical' : ''}`} style={{ '--n': stations.length }} aria-label="How the review goes, step by step">
+        {stations.map((st, i) => {
+          const finished = st.items.filter((s) => s.status !== 'queued' && s.status !== 'running').length
+          const link = i === 0 ? null : states[i] === 'queued' ? 'off' : states[i - 1] !== 'queued' && states[i] === 'running' ? 'live' : 'on'
+          return (
+            <li key={st.title} className={`rf-st ${states[i]}`} title={st.items.map((s) => `${s.name}: ${s.status}`).join('\n')}>
+              {link && <span className={`rf-link ${link}`} aria-hidden="true" />}
+              <span className="rf-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">{GLYPH[st.icon]}</svg>
+                {states[i] === 'done' && <span className="rf-badge" aria-hidden="true">✓</span>}
+                {states[i] === 'failed' && <span className="rf-badge bad" aria-hidden="true">!</span>}
+              </span>
+              <span className="rf-text">
+                <b>{st.title}</b>
+                <span>{states[i] === 'running' && running && st.items.includes(running) ? running.name : st.sub}</span>
+                <small>{states[i] === 'skipped' ? 'skipped' : `${finished}/${st.items.length}`}</small>
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      {running && <p className="rf-now"><span className="pulse-dot" />Now: <b>{running.name}</b> · {running.actor}</p>}
     </div>
   )
 }
@@ -179,6 +214,8 @@ export function Steps({ stages, showLog = true, title, subtitle }) {
       </div>
       <div className="bar"><i style={{ width: `${pct}%` }} /></div>
       <Flow stages={view} />
+      <details className="steps-more">
+        <summary>All {view.length} steps, who did each, and what they found</summary>
       <div className="steps">
         {view.map((s) => (
           <div key={s.name} className={`step ${s.status}`}>
@@ -194,6 +231,7 @@ export function Steps({ stages, showLog = true, title, subtitle }) {
           </div>
         ))}
       </div>
+      </details>
       <div className="row">
         <span className="badge sys">System</span><span className="badge tool">Open-source tool</span><span className="badge ai">Gemini Flash-Lite agent</span>
       </div>

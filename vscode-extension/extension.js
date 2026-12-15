@@ -170,6 +170,49 @@ async function disconnect () {
   vscode.window.showInformationMessage('Signed out of the portal on this computer. Remove the key in the portal too if you no longer need it.')
 }
 
+// One click in the portal: vscode://kl-university.kl-portal/open?portal=<address>&key=<klx_ key>. Signs in, puts the
+// team's code in a folder of its own and opens it there; every save then goes back to the portal.
+const PENDING_KEY = 'kl.pending'
+
+async function openFromPortal (uri) {
+  const query = new URLSearchParams(uri.query)
+  const url = (query.get('portal') || '').trim()
+  const token = (query.get('key') || '').trim()
+  if (!/^https?:\/\//.test(url) || !token.startsWith('klx_')) {
+    vscode.window.showErrorMessage('This link is not a KL portal link. Use "Open in VS Code" in the portal workspace.')
+    return
+  }
+  try {
+    const me = await new core.Portal(url, token).me()
+    if (!me.team) throw new core.PortalError(403, 'You are not in a team yet. Ask your admin to add you.')
+    await vscode.workspace.getConfiguration('klPortal').update('url', url, vscode.ConfigurationTarget.Global)
+    await context.secrets.store(TOKEN_KEY, token)
+    const folder = path.join(os.homedir(), 'KL Projects', me.team.replace(/[^\w .-]+/g, '_'))
+    fs.mkdirSync(folder, { recursive: true })
+    const open = (vscode.workspace.workspaceFolders || [])[0]
+    if (open && path.resolve(open.uri.fsPath) === path.resolve(folder)) return finishOpen(folder)
+    await context.globalState.update(PENDING_KEY, folder)
+    await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder),
+      { forceNewWindow: !!(vscode.workspace.workspaceFolders || []).length })
+  } catch (error) {
+    vscode.window.showErrorMessage(`Could not open your team's code: ${error.message}`)
+  }
+}
+
+// After the folder opened (VS Code starts again in it): link it and fetch the team's files.
+async function finishOpen (folder) {
+  await context.globalState.update(PENDING_KEY, undefined)
+  if (root() !== folder) {
+    await context.workspaceState.update(ROOT_KEY, folder)
+    await saveBase(new Map())
+  }
+  await syncAll('merge')
+  start()
+  vscode.window.showInformationMessage(
+    'Your team\'s code is open. Just edit and save: each save goes to the portal as a new version under your name. ' +
+    'No commit or push is needed. Teammates\' changes come in every minute.')
+}
+
 // ------------------------------------------------------------------ syncing
 
 // Bring both sides together. mode: merge (ask about files changed on both), portal (portal wins), mine (local wins),
@@ -579,8 +622,14 @@ function activate (ctx) {
     ctx.subscriptions.push(vscode.window.onDidStartTerminalShellExecution(onRunStart),
       vscode.window.onDidEndTerminalShellExecution(onRunEnd))
   }
+  ctx.subscriptions.push(vscode.window.registerUriHandler({ handleUri: openFromPortal }))
   ctx.secrets.get(TOKEN_KEY).then((token) => {
-    if (!token) show('$(plug) KL: connect', 'Run "KL: Connect to the portal"')
+    const pending = ctx.globalState.get(PENDING_KEY)
+    const open = (vscode.workspace.workspaceFolders || [])[0]
+    if (token && pending && open && path.resolve(open.uri.fsPath) === path.resolve(pending)) {
+      return finishOpen(pending).catch((error) => vscode.window.showErrorMessage(fail(error, 'Open')))
+    }
+    if (!token) show('$(plug) KL: connect', 'In the portal workspace, click "Open in VS Code"')
     else start()
   })
 }

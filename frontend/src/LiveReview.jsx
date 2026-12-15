@@ -154,18 +154,40 @@ export function ConnectVsCode() {
       setError(err.message)
     }
   }
+  const [opening, setOpening] = useState(false)
+  const openInVsCode = async () => {
+    setError('')
+    setOpening(true)
+    try {
+      const made = await api('/student/extension-tokens', { method: 'POST', body: { label: 'Opened from the portal' } })
+      load()
+      const query = new URLSearchParams({ portal: window.location.origin, key: made.token })
+      window.location.href = `vscode://kl-university.kl-portal/open?${query}`
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setTimeout(() => setOpening(false), 3000)
+    }
+  }
   return (
     <div className="ws-connect grid">
       <div>
         <h3>Work in VS Code on your own computer</h3>
         <ol className="live-list">
-          <li><a href="/api/extension/kl-portal.vsix" download>Download the KL extension</a>, then in VS Code: Extensions → <b>…</b> → <b>Install from VSIX…</b></li>
-          <li>Make a key below and copy it. It is shown only once.</li>
-          <li>Open your project folder in VS Code, press Ctrl+Shift+P and run <b>KL: Connect to the portal</b>. Enter <code>{window.location.origin}</code> and paste the key.</li>
+          <li><b>Once:</b> <a href="/api/extension/kl-portal.vsix" download>download the KL extension</a>. In VS Code open Extensions, click <b>…</b> at the top, choose <b>Install from VSIX…</b> and pick the file.</li>
+          <li>Click <b>Open in VS Code</b>. When the browser or VS Code asks, choose <b>Open</b>. Your team's code opens in a folder called <code>KL Projects</code> in your home folder.</li>
+          <li>Fix the code and <b>save</b> (Ctrl+S). Each save comes here as a new version under your name, so you do not need to commit or push. Your teammates' changes reach VS Code every minute.</li>
         </ol>
-        <p className="hint">Each save in VS Code becomes a version here under your name, your teammates' changes come back every minute, and each compile or run in the terminal is reported to the live review. Your teacher sees runs from your computer as feedback; marks come from the portal's own run.</p>
+        <div className="row" style={{ gap: 10, marginTop: 10 }}>
+          <button className="primary" onClick={openInVsCode} disabled={opening}>{opening ? 'Opening VS Code…' : 'Open in VS Code'}</button>
+          <span className="hint">Nothing happens? Install the extension first (step 1), then click again.</span>
+        </div>
+        <ErrorNote error={error} />
+        <p className="hint">Each compile or run in the VS Code terminal is shown in the live review. Marks come from the portal's own run of your locked project.</p>
       </div>
-      <div className="grid" style={{ gap: 8 }}>
+      <details className="grid" style={{ gap: 8 }}>
+        <summary>Use a key instead (VS Code on another computer)</summary>
+        <p className="hint">Make a key and copy it. In VS Code press Ctrl+Shift+P, run <b>KL: Connect to the portal</b>, enter <code>{window.location.origin}</code> and paste the key.</p>
         <form className="row" onSubmit={make} style={{ gap: 8, alignItems: 'end' }}>
           <label style={{ flex: 1 }}>Name for the key<input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} /></label>
           <button className="primary">Make a key</button>
@@ -177,7 +199,6 @@ export function ConnectVsCode() {
             <span className="hint">Valid until {fmtDate(fresh.expires_at)}. Treat it like a password: anyone with it can change your team's code.</span>
           </div>
         )}
-        <ErrorNote error={error} />
         {keys.length > 0 && (
           <ul className="live-list">
             {keys.map((k) => (
@@ -188,7 +209,7 @@ export function ConnectVsCode() {
             ))}
           </ul>
         )}
-      </div>
+      </details>
     </div>
   )
 }

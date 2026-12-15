@@ -171,7 +171,15 @@ def test_full_review_interview_and_release(world, admin):
     assert admin.post(f"/api/admin/submissions/{row['id']}/approve", json={"marks": changed}).status_code == 400
     assert admin.post(f"/api/admin/submissions/{row['id']}/approve",
                       json={"marks": {first["key"]: 99}, "reason": "x"}).status_code == 400
+    assert alice.get("/api/student/review-points").status_code == 404  # they come with the result
     approved = admin.post(f"/api/admin/submissions/{row['id']}/approve", json={}).json()
+    points = alice.get("/api/student/review-points").json()
+    assert points["total"] == len(points["points"]) > 0 and points["closed"] == 0
+    assert admin.get(f"/api/admin/submissions/{row['id']}/review-points").json()["total"] == points["total"]
+    manual = next(p for p in points["points"] if p["check"] == "manual")
+    ticked = alice.post(f"/api/student/review-points/{manual['key']}", json={"done": True}).json()
+    assert next(p for p in ticked["points"] if p["key"] == manual["key"])["status"] == "done" and ticked["closed"] == 1
+    assert alice.post("/api/student/review-points/999-0", json={"done": True}).status_code == 404
     assert approved["total"] == detail["suggested_total"]
     report = alice.get("/api/student/report").json()
     assert report["grade"] == approved["grade"] and report["interview"]["total"] == mine["total"]

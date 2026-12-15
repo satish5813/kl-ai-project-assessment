@@ -461,10 +461,10 @@ def list_tokens(user: User = Depends(require_student), db: Session = Depends(get
 @router.post("/student/extension-tokens")
 def make_token(body: TokenBody, user: User = Depends(require_student), db: Session = Depends(get_db)):
     _team(user)
-    active = db.query(ExtensionToken).filter(ExtensionToken.user_id == user.id, ExtensionToken.revoked.is_(False),
-                                             ExtensionToken.expires_at > now()).count()
-    if active >= 5:
-        raise HTTPException(400, "You already have 5 VS Code keys. Remove one you no longer use.")
+    active = (db.query(ExtensionToken).filter(ExtensionToken.user_id == user.id, ExtensionToken.revoked.is_(False),
+                                              ExtensionToken.expires_at > now()).order_by(ExtensionToken.created_at).all())
+    for old in active[:max(0, len(active) - 4)]:  # at most 5 keys: each "Open in VS Code" makes one, the oldest goes
+        old.revoked = True
     token, digest = new_extension_token()
     row = ExtensionToken(user_id=user.id, token_hash=digest, label=body.label.strip(), expires_at=extension_expiry())
     db.add(row)
