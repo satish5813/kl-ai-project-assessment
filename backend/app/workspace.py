@@ -5,6 +5,7 @@ made it, so the history shows who wrote what and when. Saves of the same file by
 minutes are folded into one version, which keeps the history readable without losing who did the work.
 """
 import base64
+from collections import Counter
 import hashlib
 import os
 import re
@@ -27,7 +28,9 @@ PART = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9._@+ ()-]{0,99}$")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 # Folders that are made by tools, not written by students. They are skipped when files are uploaded.
 GENERATED = {".git", "node_modules", "__pycache__", ".venv", "venv", "env", ".idea", ".vscode", "target", "build",
-             "dist", ".gradle", ".next", "vendor", ".mypy_cache", ".pytest_cache", ".DS_Store"}
+             "dist", ".gradle", ".next", "vendor", ".mypy_cache", ".pytest_cache", ".DS_Store", "coverage", ".angular",
+             ".nuxt", ".svelte-kit", ".expo", ".dart_tool", "Pods", ".turbo", ".cache", ".parcel-cache",
+             "bower_components", "site-packages", ".ipynb_checkpoints", ".tox"}
 
 _locks: dict[int, threading.Lock] = {}
 _locks_guard = threading.Lock()
@@ -538,9 +541,18 @@ def import_github(team_id: int, user, full_name: str, branch: str | None, into: 
                                      f"{clash[0]}. Import into a new folder instead.", 409)
             code = [(s, d, n) for s, d, n in picked if n <= MAX_FILE]
             code_now = [f for f in existing.values() if not f["dataset"]]
-            if len(code_now) + len(code) > MAX_FILES or sum(f["size"] for f in code_now) + sum(n for *_, n in code) > MAX_BYTES:
-                raise WorkspaceError(f"The repository is larger than the workspace limit of {MAX_FILES} files or "
-                                     f"{config.WORKSPACE_MAX_MB} MB of code.", 413)
+            code_bytes = sum(n for *_, n in code)
+            if len(code_now) + len(code) > MAX_FILES or sum(f["size"] for f in code_now) + code_bytes > MAX_BYTES:
+                tops = (s.relative_to(temp).parts for s, _, _ in code)
+                biggest = Counter(parts[0] for parts in tops if len(parts) > 1)
+                where = ", ".join(f"{name}/ ({count} file{'s' * (count != 1)})" for name, count in biggest.most_common(3))
+                already = f", plus {len(code_now)} files already in the workspace" if code_now else ""
+                raise WorkspaceError(
+                    f"The repository has {len(code)} code files ({code_bytes / 1048576:.1f} MB){already}. A workspace "
+                    f"holds at most {MAX_FILES} files or {config.WORKSPACE_MAX_MB} MB of code. Build folders such as "
+                    f"node_modules are already left out.{f' The biggest folders are {where}.' if where else ''} "
+                    "Remove folders that tools made (downloaded libraries, build output) from the repository and "
+                    "try again.", 413)
             if datasets_size(team_id) + data_bytes > DATASETS_TOTAL:
                 raise WorkspaceError(f"The repository's data files are over the {config.WORKSPACE_DATASETS_TOTAL_MB} MB "
                                      "limit for data.", 413)
