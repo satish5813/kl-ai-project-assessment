@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate } from './api.js'
-import { ErrorNote } from './ui.jsx'
+import { ErrorNote, Flow } from './ui.jsx'
+import ReviewPoints from './ReviewPoints.jsx'
 
 const LOCKED = ['locked', 'processing', 'reviewed', 'approved', 'failed']
 const BROUGHT_IN = /^(Import|Upload|Add|Workspace created)\b/
@@ -64,7 +65,7 @@ export function useProgress({ files, refreshKey, running } = {}) {
     ready: true, error, reload: load, live, state, history, count, ai, checks, must, should, problems,
     advice: ai.next_steps || [], tests, app, failed, checking, phase, locked, done, rules,
     canLock: phase === 'select' && !!state.team?.is_leader && rules.every((r) => r.ok),
-    current: done.indexOf(false), finished: done.filter(Boolean).length,
+    current: locked ? -1 : done.indexOf(false), finished: locked ? 4 : done.filter(Boolean).length,
   }
 }
 
@@ -75,7 +76,14 @@ export function StepBar({ p, onShow }) {
   if (!p.ready) return null
   const at = p.current
   let text
-  if (at === -1) text = 'All four steps are done. Your project is locked for assessment.'
+  const ph = p.phase
+  if (at === -1) {
+    text = ph === 'approved' ? 'Your review is out. Work through your review points: each fix you save is checked again and ticks itself.'
+      : ph === 'processing' ? 'Your locked project is being reviewed now. Watch each step in the panel.'
+        : ph === 'reviewed' ? 'The review is done. Take the interview on the Assessment page; marks come after the admin approves.'
+          : ph === 'failed' ? 'The review could not finish. Your admin can see why and run it again.'
+            : 'Your project is locked. The review starts when the admin starts it.'
+  }
   else if (at === 0) text = 'Bring your project in: load it from GitHub, upload a folder, or start with an empty file.'
   else if (at === 1) text = p.checking ? 'Checking your latest change…' : `Fix ${p.must ? plural(p.must, '"must fix" problem') : 'the problems'} and save. ${p.advice[0] ? `The AI suggests: ${p.advice[0]}` : ''}`
   else if (at === 2) text = p.failed.length ? 'Your last run failed. Fix it, save, and run again.' : 'Run the tests or start the app to check that it works.'
@@ -83,9 +91,9 @@ export function StepBar({ p, onShow }) {
   return (
     <div className={`ws-guide ${at === -1 ? 'all' : ''}`}>
       <span className="ws-guide-step">{at === -1 ? 'Done' : `Step ${at + 1} of 4`}</span>
-      <div className="ws-guide-text"><b>{at === -1 ? 'Locked' : STEP_TITLES[at]}</b><span>{text}</span></div>
-      <div className="ws-guide-dots" aria-hidden="true">{p.done.map((d, i) => <i key={i} className={d ? 'done' : i === at ? 'now' : ''} />)}</div>
-      {onShow && <button className="small" onClick={onShow}>See all steps</button>}
+      <div className="ws-guide-text"><b>{at === -1 ? (p.phase === 'approved' ? 'Review points' : 'Locked') : STEP_TITLES[at]}</b><span>{text}</span></div>
+      <div className="ws-guide-dots" aria-hidden="true">{p.done.map((d, i) => <i key={i} className={d || at === -1 ? 'done' : i === at ? 'now' : ''} />)}</div>
+      {onShow && <button className="small" onClick={onShow}>{at === -1 ? (p.phase === 'approved' ? 'See review points' : 'See the review') : 'See all steps'}</button>}
     </div>
   )
 }
@@ -131,6 +139,7 @@ export default function NextSteps({ p, onOpen, onRun, onTab, running }) {
   const [error, setError] = useState('')
   if (!p.ready) return p.error ? <ErrorNote error={p.error} /> : <p className="hint">Loading your next steps…</p>
   const { count, live, state, done, current, problems, advice, tests, app, failed } = p
+  if (p.locked) return <AfterLock p={p} onOpen={onOpen} />
   const { window: win, team, submission, phase } = state
 
   const lock = async () => {
@@ -263,6 +272,47 @@ export default function NextSteps({ p, onOpen, onRun, onTab, running }) {
       </ol>
       <ErrorNote error={error} />
       {count > 0 && (
+        <>
+          <h3>Your code</h3>
+          <CodeSummary p={p} />
+        </>
+      )}
+    </div>
+  )
+}
+
+// Once the project is locked the four steps are behind the team: show the review moving, then what it asks for.
+function AfterLock({ p, onOpen }) {
+  const { phase, submission } = p.state
+  const [stages, setStages] = useState(null)
+  useEffect(() => {
+    if (phase === 'locked') return undefined
+    let stop = false
+    const load = () => api('/student/progress').then((d) => { if (!stop) setStages(d.stages) }).catch(() => {})
+    load()
+    const timer = setInterval(load, phase === 'processing' ? 4000 : 30000)
+    return () => { stop = true; clearInterval(timer) }
+  }, [phase])
+  return (
+    <div className="guide">
+      {phase === 'approved' ? (
+        <>
+          <div className="guide-head"><h3>Your review points</h3></div>
+          <p className="hint">The review asks for these changes. Fix them here and save: each save is checked again.</p>
+          <ReviewPoints url="/student/review-points" canMark onOpen={onOpen} />
+        </>
+      ) : (
+        <>
+          <div className="guide-head">
+            <h3>{phase === 'processing' ? 'Being reviewed' : phase === 'reviewed' ? 'Review done' : phase === 'failed' ? 'Review stopped' : 'Locked'}</h3>
+            {submission?.locked_at && <span className="hint">Locked {fmtDate(submission.locked_at)}</span>}
+          </div>
+          {phase === 'locked' && <p className="hint">Your project is locked. The review starts when the admin starts it; you will see each step here.</p>}
+          {stages && <Flow stages={stages} vertical />}
+          {phase === 'reviewed' && <p className="hint">Next: the interview on your own code, on the Assessment page. Marks come after the admin approves.</p>}
+        </>
+      )}
+      {p.count > 0 && (
         <>
           <h3>Your code</h3>
           <CodeSummary p={p} />

@@ -4,14 +4,17 @@ Work on your team project in VS Code on your own computer. The extension keeps y
 your team's workspace on the portal, reports each compile and run, and shows the portal's live review beside
 your code.
 
-## Set up (once)
+## Set up
 
-1. In the portal, open **Project workspace → Connect VS Code** and choose **Make a key**. Copy the key: it is shown
-   only once.
-2. In VS Code, install this extension (Extensions view → `…` → **Install from VSIX…**, pick `kl-portal.vsix`).
-3. Open your project folder (**File → Open Folder**).
-4. Run **KL: Connect to the portal** from the Command Palette (Ctrl+Shift+P). Enter the portal address and paste the
-   key. Then choose how to join this folder with your team's workspace.
+1. **Once:** in the portal, open **Project workspace → Connect VS Code** and download the extension. In VS Code open
+   Extensions, click **…**, choose **Install from VSIX…** and pick `kl-portal.vsix`.
+2. In the portal click **Open in VS Code**. Allow the browser and VS Code to open the link. Your team's code is
+   downloaded into `KL Projects/<your team>` in your home folder and opens in VS Code.
+3. Fix the code and **save**. Each save goes to the portal as a new version under your name: there is no separate
+   commit or push.
+
+On another computer, or to use a folder of your own: make a key under **Use a key instead**, open the folder and run
+**KL: Connect to the portal** from the Command Palette (Ctrl+Shift+P).
 
 ## What it does
 

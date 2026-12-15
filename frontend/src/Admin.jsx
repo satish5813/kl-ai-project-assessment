@@ -4,6 +4,7 @@ import { api, fmtDate, fromLocalInput, toLocalInput } from './api.js'
 import { Brand, CountUp, Donut, ErrorNote, Grade, HBars, Histogram, StatusPill, Steps, usePoll } from './ui.jsx'
 import { FullReport } from './Report.jsx'
 import { ProjectCard } from './ProjectCard.jsx'
+import ReviewPoints from './ReviewPoints.jsx'
 
 const rupees = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const pct = (v) => (v === null || v === undefined ? '—' : `${v}%`)
@@ -224,6 +225,12 @@ function Submission({ id, onBack }) {
         start={finished ? 'summary' : 'live'} shotBase={`/api/admin/submissions/${id}/shots`}
         before={[{ key: 'live', label: 'Live processing', node: live }]}
         after={[{ key: 'approve', label: 'Approve marks', node: approveTab }, { key: 'interviews', label: 'Interviews', node: interviewTab, count: data.interviews.length || null },
+          ...(finished ? [{ key: 'points', label: 'Review points', node: (
+            <div className="card grid">
+              <div><h2>Review points</h2><p className="hint">What the review asked {data.team} to change, and how far they have got. Points the tools can see tick themselves when the team saves a fix in the workspace; the team ticks the rest. Students see these after you approve.</p></div>
+              <ReviewPoints url={`/admin/submissions/${id}/review-points`} />
+            </div>
+          ) }] : []),
           ...(built && built.used ? [{ key: 'built', label: 'How it was built', node: <BuildActivity data={built} /> }] : [])]} />
     </main>
   )

@@ -406,6 +406,12 @@ def test_vscode_key_reaches_only_the_workspace(ws, admin):
     assert people["s1"]["local_runs"] == 1 and people["s1"]["local_runs_ok"] == 0
     alice.delete(f"/api/student/extension-tokens/{tokens[0]['id']}")
     assert code.get("/api/ext/me").status_code == 401
+    # each "Open in VS Code" makes a key; past five, the oldest is removed instead of refusing
+    first = alice.post("/api/student/extension-tokens", json={"label": "Opened from the portal"}).json()["token"]
+    for _ in range(5):
+        assert alice.post("/api/student/extension-tokens", json={"label": "Opened from the portal"}).status_code == 200
+    assert len(alice.get("/api/student/extension-tokens").json()) == 5
+    assert TestClient(app, headers={"Authorization": f"Bearer {first}"}).get("/api/ext/me").status_code == 401
 
 
 def edit(client, path, content):
@@ -702,3 +708,28 @@ def test_undoing_a_save_soon_after_removes_that_version(ws):
     messages = [h["message"] for h in alice.get("/api/student/workspace/history").json()]
     assert messages[:2] == ["Add b.py", "Add a.py"] and other["hash"]
     assert alice.get("/api/student/workspace/file", params={"path": "a.py"}).json()["content"] == "x = 1\n"
+
+
+def test_review_points_tick_themselves_when_the_check_stops_finding_them(ws):
+    """After the review, each point the tools can see is re-checked against the team's latest workspace check."""
+    from app import live_review
+    finding = {"tool": "Bandit", "rule": "B104", "file": "web/app.py", "line": 12, "severity": "medium", "message": "x"}
+    report = {"review": {"findings": [finding]}, "improvements": [
+        {"area": "Security", "priority": "medium", "title": "Review 1 medium-severity security warnings", "why": "",
+         "how": "", "where": ["web/app.py:12"]},
+        {"area": "Testing", "priority": "high", "title": "Add automated tests", "why": "", "how": "", "where": []},
+        {"area": "Testing", "priority": "low", "title": "Run the tests automatically on every push", "why": "", "how": "",
+         "where": []}]}
+    sub = SimpleNamespace(id=7, team_id=team_id(), report=report)
+    head = workspace.head(team_id())
+    moved = dict(finding, line=20)  # the code above it changed: still the same problem
+    live_review.store(team_id(), {"version": head, "counts": {"high": 0, "medium": 1, "low": 0}, "findings": [moved],
+                                  "test_files": 0})
+    with SessionLocal() as db:
+        points = live_review.review_points(db, sub)["points"]
+    assert [(p["check"], p["status"]) for p in points] == [("auto", "open"), ("auto", "open"), ("manual", "open")]
+    live_review.store(team_id(), {"version": head, "counts": {"high": 0, "medium": 0, "low": 0}, "findings": [],
+                                  "test_files": 1})
+    with SessionLocal() as db:
+        result = live_review.review_points(db, sub)
+    assert [p["status"] for p in result["points"]] == ["fixed", "fixed", "open"] and result["closed"] == 2

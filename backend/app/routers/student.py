@@ -8,10 +8,10 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import config, github, interview, workspace
+from .. import config, github, interview, live_review, workspace
 from ..ai.gateway import Gateway
 from ..db import get_db, iso, now
-from ..models import Interview, Submission, User, Window
+from ..models import Interview, Submission, User, Window, WorkspaceEvent
 from ..pipeline import apprun, improve
 from ..security import audit, current_user, get_settings, require_student
 
@@ -274,6 +274,37 @@ def progress(user: User = Depends(require_student), db: Session = Depends(get_db
                     "proof": s.proof if (released or s.key in NEUTRAL_STAGES or s.status == "failed") else None,
                     "started_at": iso(s.started_at), "finished_at": iso(s.finished_at)} for s in sub.stages],
     }
+
+
+def _reviewed(db: Session, user: User) -> Submission:
+    sub = _submission(db, user, pick_window(db, user.team_id))
+    if not sub or sub.status != "approved":
+        raise HTTPException(404, "Review points come with your result, after the admin approves the review.")
+    return sub
+
+
+@router.get("/student/review-points")
+def review_points(user: User = Depends(require_student), db: Session = Depends(get_db)):
+    """What the review asked the team to fix, each re-checked as they keep working in the workspace."""
+    return live_review.review_points(db, _reviewed(db, user))
+
+
+class PointBody(BaseModel):
+    done: bool
+
+
+@router.post("/student/review-points/{key}")
+def mark_point(key: str, body: PointBody, user: User = Depends(require_student), db: Session = Depends(get_db)):
+    sub = _reviewed(db, user)
+    point = next((p for p in live_review.review_points(db, sub)["points"] if p["key"] == key), None)
+    if not point:
+        raise HTTPException(404, "No such review point.")
+    if point["check"] == "auto":
+        raise HTTPException(400, "This point ticks itself once the fix is saved and checked.")
+    db.add(WorkspaceEvent(team_id=sub.team_id, user_id=user.id, kind="point", path=key,
+                          detail={"done": body.done, "title": point["title"][:140]}))
+    db.commit()
+    return live_review.review_points(db, sub)
 
 
 @router.get("/student/shots/{name}")

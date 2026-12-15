@@ -377,6 +377,54 @@ def _changes(team_id: int, since: str | None) -> str:
 # ------------------------------------------------------------------ what the screens show
 
 
+def _latest_test_run(db, team_id: int) -> bool | None:
+    for e in (db.query(WorkspaceEvent).filter(WorkspaceEvent.team_id == team_id, WorkspaceEvent.kind == "run")
+              .order_by(WorkspaceEvent.at.desc()).limit(50)):
+        if (e.detail or {}).get("mode") == "tests":
+            return (e.detail or {}).get("ok")
+    return None
+
+
+def review_points(db, sub) -> dict:
+    """The review's "what to fix" list as points the team works through after the review. Each point the tools can
+    see is re-checked against the latest check of the workspace, so it ticks itself once the fix is saved; the rest
+    the team marks done by hand."""
+    from .pipeline import improve
+    report = improve.for_report(sub.report) or {}
+    reviewed = report.get("review", {}).get("findings", [])
+    row = db.get(LiveReview, sub.team_id)
+    checks = (row.checks or {}) if row else {}
+    live = checks.get("findings") if checks.get("counts") else None
+    # ponytail: live keeps the first 60 findings; a point whose findings all fall past them shows as fixed
+    live_keys = {(f["tool"], f["rule"], f["file"]) for f in live or []}
+    marks = {}
+    for e in (db.query(WorkspaceEvent).filter(WorkspaceEvent.team_id == sub.team_id, WorkspaceEvent.kind == "point")
+              .order_by(WorkspaceEvent.at)):
+        marks[e.path] = {"done": (e.detail or {}).get("done"), "by": e.user.name if e.user else None, "at": iso(e.at)}
+    tests_ok = _latest_test_run(db, sub.team_id)
+    points = []
+    for i, item in enumerate(report.get("improvements") or []):
+        key = f"{sub.id}-{i}"
+        spots = {(w.rsplit(":", 1)[0], w.rsplit(":", 1)[-1]) for w in item.get("where") or []}
+        found = {(f["tool"], f["rule"], f["file"]) for f in reviewed
+                 if (f["file"], str(f.get("line", f.get("line_start", 1)))) in spots}
+        title = item["title"].lower()
+        check, left = "manual", None
+        if found and live is not None:
+            check, left = "auto", len(found & live_keys)
+        elif title == "add automated tests" and live is not None:
+            check, left = "auto", 0 if checks.get("test_files") else 1
+        elif ("failing test" in title or "tests runnable" in title) and tests_ok is not None:
+            check, left = "auto", 0 if tests_ok else 1
+        mark = marks.get(key) or {}
+        status = ("fixed" if left == 0 else "open") if check == "auto" else ("done" if mark.get("done") else "open")
+        points.append(dict(item, key=key, check=check, status=status, left=left,
+                           marked_by=mark.get("by") if mark.get("done") else None))
+    return {"points": points, "closed": sum(p["status"] != "open" for p in points), "total": len(points),
+            "checked_at": iso(row.checked_at) if row else None,
+            "checking": bool(row and row.status == "checking")}
+
+
 def lock_blockers(db, team_id: int) -> list[str]:
     """What still stands between the team and locking its workspace: the same rules as the student's Steps.
     The latest version must be checked with no "must fix" (high) problem left, and the project must have run."""

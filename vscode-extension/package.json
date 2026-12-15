@@ -2,13 +2,13 @@
   "name": "kl-portal",
   "displayName": "KL Project Portal",
   "description": "Keeps your project folder in step with your team workspace on the KL AI Project Assessment portal, reports each compile and run, and shows the portal's live review beside your code.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "kl-university",
   "license": "UNLICENSED",
   "engines": { "vscode": "^1.93.0" },
   "categories": ["Other"],
   "main": "./extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": ["onStartupFinished", "onUri"],
   "contributes": {
     "commands": [
       { "command": "kl.connect", "title": "KL: Connect to the portal" },

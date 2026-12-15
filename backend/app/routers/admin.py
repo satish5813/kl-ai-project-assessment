@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, defer, selectinload
 
-from .. import config
+from .. import config, live_review
 from ..db import SessionLocal, get_db, iso, now, parse_iso
 from ..models import AuditLog, Submission, Team, User, Window
 from ..pipeline import apprun, code_review, database, improve, jplag, sandbox, sonar
@@ -375,6 +375,12 @@ def submission_detail(submission_id: int, db: Session = Depends(get_db)):
                      "started_at": iso(i.started_at), "submitted_at": iso(i.submitted_at),
                      "questions": i.questions, "answers": i.answers, "grading": i.grading} for i in sub.interviews],
     )
+
+
+@router.get("/submissions/{submission_id}/review-points")
+def review_points(submission_id: int, db: Session = Depends(get_db)):
+    """The review's points and how far the team has got with them since."""
+    return live_review.review_points(db, _sub(db, submission_id))
 
 
 class ApproveBody(BaseModel):

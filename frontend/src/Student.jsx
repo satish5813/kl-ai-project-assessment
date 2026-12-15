@@ -5,6 +5,7 @@ import { FullReport } from './Report.jsx'
 import { ProjectCard } from './ProjectCard.jsx'
 import Workspace from './Workspace.jsx'
 import { CodeSummary, useProgress } from './NextSteps.jsx'
+import ReviewPoints from './ReviewPoints.jsx'
 
 const ORDER = ['Bring your code', 'Lock project', 'Review', 'Interview', 'Result']
 
@@ -454,6 +455,21 @@ export default function Student() {
           </div>
         )}
         {phase === 'approved' && <Result />}
+        {phase === 'approved' && (
+          <div className="card grid">
+            <div className="row between">
+              <div>
+                <h2>Your review points</h2>
+                <p className="hint">What the review asks you to change. Keep working in the workspace: each fix you save is checked again and its point ticks itself.</p>
+              </div>
+              <button className="primary" onClick={() => go('workspace')}>Open the workspace</button>
+            </div>
+            <ReviewPoints url="/student/review-points" canMark />
+          </div>
+        )}
+        {progress && phase === 'approved' && (
+          <div className="card"><Steps stages={progress.stages} showLog={false} title="How your project was reviewed" subtitle="Press Replay to watch it again" /></div>
+        )}
         {team && <CodeCard />}
       </main>
     )
