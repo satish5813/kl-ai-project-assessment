@@ -242,8 +242,10 @@ def test_import_a_repository_with_all_its_folders(ws, monkeypatch, tmp_path):
     monkeypatch.setattr(workspace, "git", fake_git)
     alice = login("s1")
     assert alice.post("/api/student/workspace/import", json={"repo": "not a link"}).status_code == 400
+    assert alice.get("/api/student/state").json()["workspace_has_code"] is False
     done = alice.post("/api/student/workspace/import", json={"repo": "https://github.com/someone/shop", "into": ""})
     assert done.status_code == 200, done.text
+    assert alice.get("/api/student/state").json()["workspace_has_code"] is True  # the dashboard moves on to "Lock project"
     names = sorted(f["path"] for f in alice.get("/api/student/workspace").json()["files"])
     assert names == ["package.json", "src/pages/Home.jsx"]
     assert alice.get("/api/student/workspace/history").json()[0]["message"] == "Import someone/shop"

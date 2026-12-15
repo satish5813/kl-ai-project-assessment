@@ -757,3 +757,29 @@ tr.click:hover td { background: #f6f9f8; }
   box-shadow: 0 1px 0 var(--line); overflow: auto; }
 .ws-start form input { flex: 1; min-width: 0; }
 .ws-start form { flex-wrap: nowrap; }
+
+/* The student's next steps: a short numbered path with the current step lit. */
+.guide { display: grid; gap: 10px; }
+.guide-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.guide-head h3 { font-family: var(--display); font-size: 17px; font-weight: 620; }
+.guide-bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.guide-bar span { display: block; height: 100%; border-radius: inherit; background: var(--good); transition: width .4s ease; }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guide-steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.guide-steps > li.now { border-color: #9ccbdb; background: var(--brand-soft); box-shadow: 0 1px 0 rgba(15, 92, 122, .06); }
+.guide-steps > li.later { color: var(--ink-3); }
+.guide-dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13.5px; background: var(--page); color: var(--ink-3); border: 1px solid var(--line); }
+.guide-steps > li.now .guide-dot { background: var(--brand); color: #fff; border-color: var(--brand); }
+.guide-steps > li.done .guide-dot { background: var(--good); color: #fff; border-color: var(--good); }
+.guide-text { display: grid; gap: 6px; min-width: 0; }
+.guide-text > b { font-size: 14.5px; }
+.guide-steps > li.done .guide-text > b { color: var(--good); }
+.guide-text > span { font-size: 13.5px; color: var(--ink-2); }
+.guide-steps > li.later .guide-text > span { color: var(--ink-3); }
+.guide-list { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13.5px; overflow-wrap: anywhere; }
+.guide-list > li { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+.guide-fix { margin-top: 4px; color: var(--good); font-size: 13px; }
+.guide-ai { background: var(--card); border: 1px solid #9ccbdb; border-left: 4px solid var(--brand); border-radius: 9px; padding: 9px 12px; font-size: 13.5px; display: grid; gap: 4px; }
+.guide-ai ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.guide-chips { gap: 6px; flex-wrap: wrap; }
+.guide.compact .guide-steps > li { padding: 9px 12px; }

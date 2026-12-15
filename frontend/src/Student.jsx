@@ -4,15 +4,16 @@ import { ErrorNote, Steps, useNow, usePoll } from './ui.jsx'
 import { FullReport } from './Report.jsx'
 import { ProjectCard } from './ProjectCard.jsx'
 import Workspace, { LockWorkspace } from './Workspace.jsx'
+import NextSteps from './NextSteps.jsx'
 
-const ORDER = ['Connect GitHub', 'Select and lock', 'Review', 'Interview', 'Result']
+const ORDER = ['Bring your code', 'Lock project', 'Review', 'Interview', 'Result']
 
 function stepIndex(state) {
   const { phase, github, interview } = state
   if (phase === 'approved') return 5
   if (phase === 'reviewed') return interview && interview.status === 'scored' ? 4 : 3
   if (phase === 'processing' || phase === 'locked' || phase === 'failed') return 2
-  return github.login ? 1 : 0
+  return github.login || state.workspace_has_code ? 1 : 0
 }
 
 function Stepper({ state }) {
@@ -341,6 +342,9 @@ export default function Student() {
           </div>
           <button className="primary" onClick={() => openWorkspace(true)}>Open workspace</button>
         </div>
+      )}
+      {team && ['none', 'not_open', 'select', 'missed', 'locked'].includes(phase) && (
+        <div className="card"><NextSteps compact onOpenWorkspace={() => openWorkspace(true)} /></div>
       )}
 
       {phase === 'none' && <div className="card"><h2>Nothing is scheduled yet</h2><p className="muted">Your admin has not opened an assessment. You can connect GitHub now so you're ready.</p></div>}
