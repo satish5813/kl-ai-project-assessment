@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import config, github, interview
+from .. import config, github, interview, workspace
 from ..ai.gateway import Gateway
 from ..db import get_db, iso, now
 from ..models import Interview, Submission, User, Window
@@ -65,6 +65,10 @@ def _phase(window: Window | None, sub: Submission | None) -> str:
     return "select" if current <= window.closes_at else "missed"
 
 
+def _has_code(root) -> bool:
+    return root.is_dir() and any(item.name != ".git" for item in root.iterdir())
+
+
 @router.get("/student/state")
 def state(user: User = Depends(require_student), db: Session = Depends(get_db)):
     window = pick_window(db, user.team_id)
@@ -79,6 +83,7 @@ def state(user: User = Depends(require_student), db: Session = Depends(get_db)):
                  "members": [{"name": m.name, "login_id": m.login_id, "github_login": m.github_login}
                              for m in team.members if m.role == "student"]} if team else None,
         "github": {"oauth": bool(config.GITHUB_CLIENT_ID), "login": user.github_login},
+        "workspace_has_code": bool(team) and _has_code(workspace.folder(team.id)),
         "window": window_json(window) if window else None,
         "phase": _phase(window, sub),
         "submission": None, "interview": None, "result": None,

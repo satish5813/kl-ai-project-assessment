@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, fmtDate } from './api.js'
 import { ErrorNote } from './ui.jsx'
 import LiveReview, { ConnectVsCode } from './LiveReview.jsx'
+import NextSteps from './NextSteps.jsx'
 
 // Folders made by tools rather than written by students; left out of uploads.
 const GENERATED = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', 'env', '.idea', '.vscode', 'target', 'build', 'dist', '.gradle', '.next', 'vendor', '.mypy_cache', '.pytest_cache', '.DS_Store'])
@@ -377,7 +378,7 @@ export default function Workspace({ team, onClose }) {
   const [expanded, setExpanded] = useState(() => new Set())
   const [run, setRun] = useState(null)
   const [stdin, setStdin] = useState('')
-  const [side, setSide] = useState('run')
+  const [side, setSide] = useState('steps')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [naming, setNaming] = useState(null) // { mode: 'new' | 'rename', value }
@@ -618,8 +619,8 @@ export default function Workspace({ team, onClose }) {
       const done = await api('/student/workspace/import', { method: 'POST', body })
       await refresh()
       setVersionKey((k) => k + 1)
-      setSide('review')
-      setNotice(`${done.files} files loaded from ${body.repo}. The review checks them now${ai.enabled ? ', and the AI says what to do next' : ''}: see the Review tab.`)
+      setSide('steps')
+      setNotice(`${done.files} files loaded from ${body.repo}. The review checks them now${ai.enabled ? ', and the AI says what to do next' : ''}. Follow the Steps tab on the right.`)
     } finally {
       setBusy('')
     }
@@ -634,7 +635,7 @@ export default function Workspace({ team, onClose }) {
       setImporting(null)
       await refresh()
       setVersionKey((k) => k + 1)
-      setSide('review')
+      setSide('steps')
       setNotice(`${done.files} files imported${done.into ? ` into ${done.into}` : ''}.${done.data_files ? ` ${done.data_files} large data files are kept outside the versions.` : ''}${done.skipped.length ? ` Left out: ${done.skipped.slice(0, 5).join(', ')}.` : ''}`)
     } catch (err) {
       setError(err.message)
@@ -810,12 +811,18 @@ export default function Workspace({ team, onClose }) {
 
       <aside className="ws-side" aria-label="Run and history">
         <div className="tabs">
+          <button className={side === 'steps' ? 'on' : ''} onClick={() => setSide('steps')}>Steps</button>
           <button className={side === 'run' ? 'on' : ''} onClick={() => setSide('run')}>Run</button>
           <button className={side === 'review' ? 'on' : ''} onClick={() => setSide('review')}>Review</button>
           <button className={side === 'ai' ? 'on' : ''} onClick={() => setSide('ai')}>AI help</button>
           <button className={side === 'history' ? 'on' : ''} onClick={() => setSide('history')}>Versions</button>
         </div>
-        {side === 'review' ? <div className="ws-run"><WhereItRuns refreshKey={versionKey} /><LiveReview url="/student/workspace/live-review" canAsk onOpen={(file) => openFile(file)} /></div> : side === 'ai' ? <AiHelp tab={tab} selection={selected_text} ai={ai} onUsed={(n) => setAi((a) => ({ ...a, used_today: n }))} /> : side === 'run' ? (
+        {side === 'steps' ? (
+          <div className="ws-run">
+            <NextSteps files={files ? files.length : null} refreshKey={versionKey} running={running}
+              onOpen={(file) => openFile(file)} onRun={startRun} onTab={setSide} />
+          </div>
+        ) : side === 'review' ? <div className="ws-run"><WhereItRuns refreshKey={versionKey} /><LiveReview url="/student/workspace/live-review" canAsk onOpen={(file) => openFile(file)} /></div> : side === 'ai' ? <AiHelp tab={tab} selection={selected_text} ai={ai} onUsed={(n) => setAi((a) => ({ ...a, used_today: n }))} /> : side === 'run' ? (
           <div className="ws-run">
             <div className="ws-run-buttons">
               <button className="primary" disabled={running || !tab || !RUNNABLE.test(tab.path)} onClick={() => startRun('file')}
