@@ -94,6 +94,16 @@ def repo_info(full_name: str, token: str | None = None) -> dict:
     }
 
 
+def has_code(full_name: str, token: str | None = None) -> bool:
+    """False only when GitHub says the repository has no code in any language. Unknown counts as code."""
+    try:
+        return bool(_get(f"/repos/{full_name}/languages", token))
+    except GitHubError as exc:
+        if exc.status == 429:
+            return True
+        raise
+
+
 def list_branches(full_name: str, token: str | None = None) -> list[dict]:
     if not REPO_RE.match(full_name):
         raise GitHubError(400, "That is not a valid repository name.")

@@ -156,6 +156,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(github, "repo_info", lambda name, token=None: {
         "full_name": name, "default_branch": "main", "size_kb": 10, "private": False, "fork": False, "parent": None})
     monkeypatch.setattr(github, "list_branches", lambda name, token=None: [{"name": "main", "sha": shas[name]}])
+    monkeypatch.setattr(github, "has_code", lambda name, token=None: True)
     monkeypatch.setattr(github, "commit_author_login", lambda *a, **k: None)
 
     def local_snapshot(ctx):

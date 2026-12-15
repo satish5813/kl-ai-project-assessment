@@ -16,6 +16,13 @@ CODE_EXT = {
     ".html": "html", ".css": "css", ".sql": "sql",
 }
 MARKUP = {"html", "css", "sql"}
+NO_CODE = ("has no code files yet, so it cannot be reviewed. A project that is still being built is not processed. "
+           "Add the project's code (for example .py, .java, .js, .php, .cs or .html files)")
+
+
+def has_code(paths) -> bool:
+    """True when at least one path is a program file the review reads. README, data and images do not count."""
+    return any(Path(p).suffix.lower() in CODE_EXT for p in paths)
 MAX_FILE_BYTES = 400_000
 MAX_FILES = 4000
 

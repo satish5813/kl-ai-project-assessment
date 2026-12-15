@@ -88,6 +88,26 @@ const GLYPH = {
   gauge: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5.5" /><circle cx="12" cy="17" r="1.2" /></>,
   chat: <><path d="M4 5h16v11H9.5L5 20v-4H4z" /><path d="M8 9h8M8 12.5h5" /></>,
   doc: <><path d="M6.5 3h7.5l4 4v14h-11.5z" /><path d="M14 3v4h4M9.5 12h5M9.5 16h5" /></>,
+  github: <><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.4a3 3 0 0 0-.8-2.3c2.7-.3 5.5-1.3 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.3 4.3 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.5 2.6 5.5 2.9 5.5 2.9a4.3 4.3 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.1 9.3c0 4.6 2.8 5.6 5.5 6a3 3 0 0 0-.8 2.3V21" /></>,
+  cloud: <><path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 18z" /></>,
+  upload: <><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></>,
+  folder: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></>,
+  download: <><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></>,
+  code: <><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15" /></>,
+  bug: <><rect x="7" y="8" width="10" height="12" rx="5" /><path d="M9 8a3 3 0 0 1 6 0M3.5 13h3.5M17 13h3.5M4.5 8.5l2.8 1.8M19.5 8.5l-2.8 1.8M4.5 18.5l2.8-1.6M19.5 18.5l-2.8-1.6M12 11v9" /></>,
+  flask: <><path d="M9.5 3h5M10.5 3v6L5 18.5A1.7 1.7 0 0 0 6.5 21h11a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3" /><path d="M7.5 15h9" /></>,
+  copy: <><rect x="8.5" y="8.5" width="12" height="12" rx="2" /><path d="M15.5 8.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h3.5" /></>,
+  robot: <><rect x="4.5" y="8" width="15" height="11" rx="3" /><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.5h5M2.5 12.5v3M21.5 12.5v3" /><circle cx="12" cy="3.5" r="1" /></>,
+  home: <><path d="M4 11l8-6.5 8 6.5" /><path d="M6 9.5V20h12V9.5M10 20v-5.5h4V20" /></>,
+  exit: <><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9.5 16.5L5 12l4.5-4.5M5 12h10" /></>,
+}
+
+/** A small line icon from the set above, drawn in the text colour. */
+export function Icon({ name, size = 18, className = '' }) {
+  return (
+    <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{GLYPH[name]}</svg>
+  )
 }
 
 function stationState(items) {
@@ -146,7 +166,7 @@ const KIND = { ai: 'AI agent', tool: 'Open-source tool', sys: 'System' }
 const MARK = { done: '✓', failed: '!', skipped: '–' }
 
 /** The live processing view: who is working, and the proof each finished step left. */
-const Icon = {
+const STATUS_ICON = {
   done: <svg className="sicon done" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>,
   failed: <svg className="sicon failed" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>,
   skipped: <svg className="sicon skipped" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10" /></svg>,
@@ -219,7 +239,7 @@ export function Steps({ stages, showLog = true, title, subtitle }) {
       <div className="steps">
         {view.map((s) => (
           <div key={s.name} className={`step ${s.status}`}>
-            <span>{Icon[s.status]}</span>
+            <span>{STATUS_ICON[s.status]}</span>
             <div style={{ minWidth: 0 }}>
               <div className="name">{s.name}</div>
               <div className="proof" title={s.status === 'done' ? s.proof || '' : ''}>
@@ -303,7 +323,7 @@ export function Radar({ items }) {
   }
   const ring = (k) => items.map((_, i) => at(i, k).join(',')).join(' ')
   return (
-    <svg className="radar" viewBox="0 0 360 320" role="img" aria-label={`Marks by criterion: ${items.map((i) => `${i.label} ${Math.round(i.pct)}%`).join(', ')}`}>
+    <svg className="radar" viewBox="-40 -6 440 332" role="img" aria-label={`Marks by criterion: ${items.map((i) => `${i.label} ${Math.round(i.pct)}%`).join(', ')}`}>
       {[0.25, 0.5, 0.75, 1].map((k) => <polygon key={k} className="web" points={ring(k)} />)}
       {items.map((_, i) => { const [x, y] = at(i, 1); return <line key={i} className="spoke" x1={cx} y1={cy} x2={x} y2={y} /> })}
       <polygon className="shape" points={items.map((it, i) => at(i, Math.max(0.04, it.pct / 100)).join(',')).join(' ')} />

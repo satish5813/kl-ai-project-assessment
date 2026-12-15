@@ -68,4 +68,5 @@ def spa(path: str):
     index = STATIC / "index.html"
     if not index.exists():
         return JSONResponse({"detail": "The web app is not built yet. Run 'npm run build' in the frontend folder."}, 503)
-    return FileResponse(index)
+    # Asked for afresh each time, so an update reaches everyone at once; the files it names change names with each build.
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

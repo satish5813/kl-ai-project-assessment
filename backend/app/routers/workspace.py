@@ -16,6 +16,7 @@ from ..ai.gateway import AIUnavailable, Gateway
 from ..db import get_db, iso, now
 from ..models import ExtensionToken, Submission, Team, User, WorkspaceEvent
 from ..pipeline import apprun, database
+from ..pipeline.files import NO_CODE, has_code
 from ..security import audit, extension_expiry, new_extension_token, require_admin, require_student
 from .student import _need_leader, _need_open_window
 
@@ -549,6 +550,8 @@ def lock_workspace(user: User = Depends(require_student), db: Session = Depends(
     team_id = user.team_id
     if not workspace.files(team_id):
         raise HTTPException(400, "The workspace is empty. Write or upload your project first.")
+    if not has_code(f["path"] for f in workspace.files(team_id)):
+        raise HTTPException(400, f"Your workspace {NO_CODE}, then lock.")
     left = live_review.lock_blockers(db, team_id)
     if left:
         raise HTTPException(409, f"Not ready to lock yet. First {'; then '.join(left)}. "
