@@ -285,6 +285,12 @@ export default function Student() {
   }
   // Quick while something is changing (a review running, an interview about to open); slow otherwise.
   usePoll(load, () => (phaseRef.current === 'processing' ? 4000 : 20000), [])
+  // The browser's Back and Forward buttons, or #workspace typed in the address bar, open and close the workspace.
+  useEffect(() => {
+    const follow = () => setInWorkspace(window.location.hash === '#workspace')
+    window.addEventListener('hashchange', follow)
+    return () => window.removeEventListener('hashchange', follow)
+  }, [])
   if (!state) return null
   const { phase, window: win, submission, interview, team } = state
 
@@ -301,7 +307,9 @@ export default function Student() {
     return <main className="page narrow"><Interview onDone={() => { setInInterview(false); load() }} /></main>
   }
   const openWorkspace = (on) => {
-    window.history.replaceState(null, '', on ? '#workspace' : window.location.pathname)
+    // Opening adds a history step, so Back returns to the dashboard instead of leaving the portal.
+    if (on) window.location.hash = 'workspace'
+    else window.history.replaceState(null, '', window.location.pathname)
     setInWorkspace(on)
   }
   if (inWorkspace && team) return <Workspace team={team} onClose={() => { openWorkspace(false); load() }} />
