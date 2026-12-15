@@ -77,8 +77,9 @@ docker build -t pa-sandbox-node:2    -f node.Dockerfile .
 docker build -t pa-sandbox-java:1    -f java.Dockerfile .
 docker build -t pa-sandbox-gradle:1  -f gradle.Dockerfile .
 docker build -t pa-sandbox-php:1     -f php.Dockerfile .
+docker build -t pa-sandbox-dotnet:1  -f dotnet.Dockerfile .
 docker build -t pa-sandbox-browser:1 -f browser.Dockerfile .
-docker build -t pa-sandbox-proxy:4   -f proxy.Dockerfile .
+docker build -t pa-sandbox-proxy:5   -f proxy.Dockerfile .
 ```
 
 Build only the languages you need; the portal tells students which ones it can run. MySQL, PostgreSQL and MongoDB

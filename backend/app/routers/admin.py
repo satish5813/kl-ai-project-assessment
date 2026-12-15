@@ -334,6 +334,8 @@ def _sandbox_rows() -> list[tuple]:
         ("Sandbox", "Gradle sandbox", "Runs Java and Kotlin tests with Gradle; starts Spring Boot projects", built(sandbox.GRADLE_IMAGE), "planned"),
         ("Sandbox", "PHP sandbox", "Runs PHP tests (PHPUnit); starts plain PHP sites and Laravel projects",
          "Image built" if "php" in have else None, "planned"),
+        ("Sandbox", ".NET sandbox", "Runs C# tests (dotnet test, xUnit, NUnit, MSTest); starts ASP.NET projects",
+         "Image built" if "dotnet" in have else None, "planned"),
         ("Sandbox", "Browser sandbox", "Opens each running project and takes the screenshots for the report", built(apprun.BROWSER_IMAGE), "planned"),
         ("Sandbox", "Registry proxy", "The only way out of the sandbox network: package registries and page libraries, nothing else",
          built(sandbox.PROXY_IMAGE), "planned"),

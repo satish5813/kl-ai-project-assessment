@@ -1,4 +1,4 @@
-"""Runs a team's own tests (Python, JavaScript/TypeScript, Java/Kotlin, PHP) inside locked-down Docker containers.
+"""Runs a team's own tests (Python, JavaScript/TypeScript, Java/Kotlin, PHP, .NET/C#) inside locked-down Docker containers.
 
 Student code is untrusted, so every container gets: a read-only file system, the project mounted read-only,
 small in-memory work folders, no Linux capabilities, a non-root user, and limits on memory, CPU, process
@@ -12,9 +12,11 @@ Network:
   stays on the sandbox network for the whole run.
 - PHP: Composer installs packages with its scripts and plugins switched off, then the container is cut off
   from the network before PHPUnit starts.
+- .NET (C#): NuGet restores the packages first, then the container is cut off from the network before the
+  project is built and `dotnet test` runs.
 A project that uses MySQL, PostgreSQL or MongoDB gets an empty throwaway database beside it (see database.py).
 The sandbox network has no route to the internet or to this machine. Its only way out is a proxy that opens
-connections to the public package registries (npm, Maven Central, Gradle plugins, PyPI, Packagist) and to nothing else.
+connections to the public package registries (npm, Maven Central, Gradle plugins, PyPI, Packagist, NuGet) and to nothing else.
 """
 import json
 import re
@@ -28,11 +30,11 @@ from . import database
 from .files import SKIP_DIRS
 
 IMAGES = {"python": "pa-sandbox-python:1", "javascript": "pa-sandbox-node:2", "java": "pa-sandbox-java:1",
-          "php": "pa-sandbox-php:1"}
-LABELS = {"python": "Python", "javascript": "JavaScript", "java": "Java", "php": "PHP"}
+          "php": "pa-sandbox-php:1", "dotnet": "pa-sandbox-dotnet:1"}
+LABELS = {"python": "Python", "javascript": "JavaScript", "java": "Java", "php": "PHP", "dotnet": ".NET"}
 # Names a project may use for its database server; each points back at the project's own container.
 DB_HOSTS = ("db", "database", "mysql", "mariadb", "postgres", "postgresql", "mongo", "mongodb")
-PROXY_IMAGE, PROXY, NETWORK = "pa-sandbox-proxy:4", "pa-sandbox-proxy", "pa-sandbox-net"
+PROXY_IMAGE, PROXY, NETWORK = "pa-sandbox-proxy:5", "pa-sandbox-proxy", "pa-sandbox-net"
 GRADLE_IMAGE = "pa-sandbox-gradle:1"
 PROXY_URL = f"http://{PROXY}:3128"
 IMAGE = IMAGES["python"]
@@ -540,6 +542,124 @@ def run_php_tests(root: Path, name: str) -> list[dict]:
     return runs or [_result("php", "", note="No composer.json was found, so PHPUnit cannot be installed or started.")]
 
 
+# ---------------------------------------------------------------- .NET (dotnet test)
+
+DOTNET_TMPFS = ["/work:rw,exec,size=700m,uid=1000,gid=1000", "/home/runner:rw,exec,size=1500m,uid=1000,gid=1000",
+                "/tmp:rw,exec,size=300m,uid=1000,gid=1000"]
+# A global.json that pins an older SDK stops every dotnet command; the sandbox's SDK builds older targets anyway.
+DOTNET_SDK_PIN = ("dotnet --version >/dev/null 2>&1 || find /work -maxdepth 4 -name global.json "
+                  "-exec sh -c 'mv \"$1\" \"$1.off\"' _ {} \\; ; true")
+# NuGet's audit can turn a package with a known advisory into a restore error. The sandbox is thrown away after the run
+# and the security review reports such packages separately, so an older project is still built and shown running.
+DOTNET_RESTORE = ("dotnet restore \"$DOTNET_TARGET\" -p:NuGetAudit=false > /tmp/restore.log 2>&1; code=$?; "
+                  "grep -E 'error' /tmp/restore.log | tail -n 8; tail -n 6 /tmp/restore.log; exit $code")
+# The classic runner prints "Passed!  - Failed: 0, Passed: 5, Skipped: 0, Total: 5" for each test project; the newer
+# Microsoft.Testing.Platform runner ends with "total: 5 failed: 0 succeeded: 5 skipped: 0".
+DOTNET_TOTAL = re.compile(r"(?:Passed|Failed)!\s*-\s*Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)")
+DOTNET_MTP = re.compile(r"total:\s*(\d+)\s+failed:\s*(\d+)\s+succeeded:\s*(\d+)\s+skipped:\s*(\d+)", re.I)
+TEST_SDKS = ("Microsoft.NET.Test.Sdk", "MSTest.Sdk", "TUnit", "xunit.v3")
+
+
+def dotnet_env() -> dict:
+    return {"HOME": "/home/runner", "HTTPS_PROXY": PROXY_URL, "https_proxy": PROXY_URL,
+            "HTTP_PROXY": PROXY_URL, "http_proxy": PROXY_URL}
+
+
+def dotnet_files(root: Path, suffixes: tuple[str, ...], depth: int = 4) -> list[Path]:
+    """Solution or project files, nearest to the top first. Nothing inside dependency or build folders."""
+    found, level = [], [root]
+    for _ in range(depth + 1):
+        following = []
+        for folder in level:
+            try:
+                entries = sorted(folder.iterdir())
+            except OSError:
+                continue
+            found += [e for e in entries if e.is_file() and e.suffix.lower() in suffixes]
+            following += [e for e in entries if e.is_dir() and not e.is_symlink() and e.name not in SKIP_DIRS
+                          and e.name not in ("bin", "obj")]
+        level = following
+    return found
+
+
+def _dotnet_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")[:100_000]
+    except OSError:
+        return ""
+
+
+def _dotnet_counts(output: str) -> dict | None:
+    counts = {"passed": 0, "failed": 0, "errors": 0, "skipped": 0}
+    rows = DOTNET_TOTAL.findall(output)
+    for failed, passed, skipped, _ in rows:
+        counts["failed"] += int(failed)
+        counts["passed"] += int(passed)
+        counts["skipped"] += int(skipped)
+    if not rows:
+        last = DOTNET_MTP.findall(output)
+        if not last:
+            return None
+        total, failed, passed, skipped = map(int, last[-1])
+        counts.update(failed=failed, passed=passed, skipped=skipped)
+    return counts
+
+
+def _run_dotnet(root: Path, name: str, target: Path) -> dict:
+    folder, file = _folder(root, target.parent), target.name
+    box = _Box(name, IMAGES["dotnet"], root, "3g", DOTNET_TMPFS)
+    if not box.ok:
+        return _result("dotnet", folder, note="The sandbox container could not be started.")
+    db = database.Sidecar(box.name, None)
+    try:
+        workdir = "/work/" + folder if folder else "/work"
+        box.run(COPY, 120)
+        db = database.attach(root, box.name)
+        box.run(DOTNET_SDK_PIN, 60, workdir, {"HOME": "/home/runner"})
+        env = {"DOTNET_TARGET": file}
+        code, output = box.run(DOTNET_RESTORE, INSTALL_LIMIT, workdir, {**dotnet_env(), **env})
+        if code == -1:
+            return _result("dotnet", folder, note=f"Restoring packages took longer than {INSTALL_LIMIT} seconds.")
+        if code != 0:
+            note = ("This .NET SDK cannot build the project's target framework." if "NETSDK1045" in output else
+                    "NuGet could not restore the packages (check the .csproj files).")
+            return _result("dotnet", folder, note=note, output=output)
+        if not box.cut_network():
+            return _result("dotnet", folder, note="The sandbox could not be cut off from the network, so tests were not run.")
+        script = ("dotnet test \"$DOTNET_TARGET\" --no-restore --nologo > /tmp/test.log 2>&1; "
+                  "grep -E 'Passed!|Failed!|total:|error CS|error MSB|error NETSDK|  Failed ' /tmp/test.log | tail -n 40; "
+                  "echo ----; tail -n 25 /tmp/test.log")
+        code, output = box.run(script, JAVA_LIMIT, workdir, {"HOME": "/home/runner", **env, **db.env})
+        if code == -1:
+            return _result("dotnet", folder, note=f"Stopped after {JAVA_LIMIT} seconds (time limit).")
+        head, _, tail = output.partition("----")
+        counts = _dotnet_counts(head)
+        if not counts or not (counts["passed"] + counts["failed"]):
+            if "error CS" in head:
+                note = "The project does not compile, so the tests could not run."
+            elif "NETSDK" in head:
+                note = "This .NET SDK cannot build the project's target framework."
+            else:
+                note = "dotnet test ran but found no tests to run." if counts is not None else "Tests could not start in the sandbox."
+            return _result("dotnet", folder, note=note, output=tail)
+        return _result("dotnet", folder, counts, output=head.strip() if counts["failed"] else tail)
+    finally:
+        db.close()
+        box.close()
+
+
+def run_dotnet_tests(root: Path, name: str) -> list[dict]:
+    """One solution (.sln or .slnx) runs all its test projects; without one, each test project runs on its own."""
+    solutions = [p for p in dotnet_files(root, (".sln", ".slnx")) if _safe(_folder(root, p.parent))]
+    if solutions:
+        targets = solutions[:1]
+    else:
+        targets = [p for p in dotnet_files(root, (".csproj", ".fsproj", ".vbproj"))
+                   if _safe(_folder(root, p.parent)) and any(sdk in _dotnet_text(p) for sdk in TEST_SDKS)][:3]
+    runs = [_run_dotnet(root, f"pa-sbx-{name}-dotnet{i}", target) for i, target in enumerate(targets)]
+    return runs or [_result("dotnet", "", note="No .NET test project was found (a .csproj that uses Microsoft.NET.Test.Sdk).")]
+
+
 # ---------------------------------------------------------------- All languages
 
 def run_tests(root: Path, name: str, languages: list[str]) -> dict:
@@ -559,6 +679,8 @@ def run_tests(root: Path, name: str, languages: list[str]) -> dict:
             runs += run_javascript_tests(root, name)
         elif language == "php":
             runs += run_php_tests(root, name)
+        elif language == "dotnet":
+            runs += run_dotnet_tests(root, name)
         else:
             runs += run_java_tests(root, name)
     done = [r for r in runs if r["executed"]]

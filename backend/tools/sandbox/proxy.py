@@ -8,7 +8,8 @@ import asyncio
 # Port 3128: package registries, for installing what a project needs.
 REGISTRIES = {"registry.npmjs.org", "repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org",
               "plugins-artifacts.gradle.org", "pypi.org", "files.pythonhosted.org",
-              "packagist.org", "repo.packagist.org", "api.github.com", "codeload.github.com"}
+              "packagist.org", "repo.packagist.org", "api.github.com", "codeload.github.com",
+              "api.nuget.org", "globalcdn.nuget.org"}
 # Port 3129: public style and script libraries, so a page opened for a screenshot looks the way it should.
 PAGE_LIBRARIES = {"cdn.jsdelivr.net", "cdnjs.cloudflare.com", "unpkg.com", "fonts.googleapis.com", "fonts.gstatic.com",
                   "code.jquery.com", "stackpath.bootstrapcdn.com", "maxcdn.bootstrapcdn.com", "cdn.tailwindcss.com",

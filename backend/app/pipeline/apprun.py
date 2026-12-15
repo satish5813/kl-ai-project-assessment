@@ -206,6 +206,21 @@ def plan(root: Path, sources: list) -> tuple[dict | None, str]:
                     "tmpfs": HOME_TMPFS, "prepare": [("Set up Gradle", sandbox.GRADLE_SETUP, 30, env, True)],
                     "start": "gradle --console=plain bootRun", "env": env, "wait": 330, "how": "gradle bootRun"}, ""
 
+    for path in sandbox.dotnet_files(root, (".csproj",)):
+        folder, text = _folder(root, path.parent), _text(path)
+        if _safe(folder) and "Microsoft.NET.Sdk.Web" in text and not any(sdk in text for sdk in sandbox.TEST_SDKS):
+            env = {"HOME": "/home/runner", "DOTNET_TARGET": path.name}
+            # A web API has no home page; its Swagger or Scalar page shows what it offers.
+            page = ("/swagger" if re.search(r"Swashbuckle|NSwag|FastEndpoints\.Swagger", text) else
+                    "/scalar" if "Scalar.AspNetCore" in text else "/")
+            return {"kind": "ASP.NET app (.NET)", "image": IMAGES["dotnet"], "language": "dotnet", "folder": folder, "path": page,
+                    "tmpfs": sandbox.DOTNET_TMPFS,
+                    "prepare": [("Check the .NET version", sandbox.DOTNET_SDK_PIN, 60, env, False),
+                                ("Restore packages", sandbox.DOTNET_RESTORE, 300, {**sandbox.dotnet_env(), **env}, True)],
+                    "start": 'dotnet run --no-restore --no-launch-profile --project "$DOTNET_TARGET"',
+                    "env": {**env, "ASPNETCORE_URLS": "http://0.0.0.0:8080", "ASPNETCORE_ENVIRONMENT": "Development"},
+                    "wait": 240, "how": "dotnet restore, then dotnet run"}, ""
+
     taken = {f for f, _ in packages}
     pages = [p for p in _find(root, "index.html", depth=2) if _safe(_folder(root, p))]
     pages.sort(key=lambda p: (_folder(root, p) in taken, len(p.parts)))

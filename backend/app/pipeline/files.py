@@ -1,5 +1,6 @@
 """Reads the snapshot's source files. Student code is only ever read as text, never run."""
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,9 @@ class SourceFile:
         return (
             name.startswith("test_") or "_test." in name or ".test." in name or ".spec." in name
             or "/tests/" in f"/{lower}" or "/test/" in f"/{lower}" or "/__tests__/" in f"/{lower}"
+            # .NET: test projects are folders named like App.Tests, test classes files named like UserTests.cs
+            or any(part.endswith((".tests", ".test", ".unittests", ".integrationtests")) for part in lower.split("/")[:-1])
+            or (self.lang == "csharp" and re.search(r"Tests?\.cs$", self.path.rsplit("/", 1)[-1]) is not None)
         )
 
 
