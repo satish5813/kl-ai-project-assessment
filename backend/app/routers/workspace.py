@@ -549,6 +549,10 @@ def lock_workspace(user: User = Depends(require_student), db: Session = Depends(
     team_id = user.team_id
     if not workspace.files(team_id):
         raise HTTPException(400, "The workspace is empty. Write or upload your project first.")
+    left = live_review.lock_blockers(db, team_id)
+    if left:
+        raise HTTPException(409, f"Not ready to lock yet. First {'; then '.join(left)}. "
+                                 "The Steps in the workspace show what is left.")
     with workspace.lock(team_id):
         version = workspace.head(team_id)
         sub = Submission(team_id=team_id, window_id=window.id, repo_full_name=workspace.repo_name(team_id),

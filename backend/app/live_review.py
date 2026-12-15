@@ -377,6 +377,34 @@ def _changes(team_id: int, since: str | None) -> str:
 # ------------------------------------------------------------------ what the screens show
 
 
+def lock_blockers(db, team_id: int) -> list[str]:
+    """What still stands between the team and locking its workspace: the same rules as the student's Steps.
+    The latest version must be checked with no "must fix" (high) problem left, and the project must have run."""
+    row = db.get(LiveReview, team_id)
+    left = []
+    with _guard:
+        checking = team_id in _check_timers or team_id in _running
+    if checking or not row or row.status == "checking" or not (row.checks or {}).get("counts") \
+            or row.version != workspace.head(team_id):
+        left.append("wait for the check of your latest change")
+    else:
+        fresh = (row.ai or {}).get("issues", []) if row.ai_version == row.version else []
+        must = row.checks["counts"]["high"] + sum(1 for i in fresh if i.get("severity") == "high")
+        if must:
+            left.append(f'fix the {must} "must fix" problem{"" if must == 1 else "s"} and save')
+    latest = {}
+    for e in (db.query(WorkspaceEvent).filter(WorkspaceEvent.team_id == team_id, WorkspaceEvent.kind == "run")
+              .order_by(WorkspaceEvent.at.desc()).limit(50)):
+        mode = (e.detail or {}).get("mode")
+        if mode in ("tests", "app"):
+            latest.setdefault(mode, (e.detail or {}).get("ok"))
+    if any(ok is False for ok in latest.values()):
+        left.append("make the tests or the app run without failing")
+    elif not any(latest.values()):
+        left.append("run the tests or start the app once")
+    return left
+
+
 def state(db, team_id: int) -> dict:
     row = db.get(LiveReview, team_id)
     runs = (db.query(WorkspaceEvent).filter(WorkspaceEvent.team_id == team_id,
