@@ -475,6 +475,9 @@ export default function Workspace({ team, onClose }) {
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabs])
+  // Closing by any route (the browser's Back button too) keeps what was typed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { saveAll() }, [])
   useEffect(() => {
     const warn = (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
