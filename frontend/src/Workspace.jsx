@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, fmtDate } from './api.js'
+import { api } from './api.js'
 import { ErrorNote } from './ui.jsx'
 import LiveReview, { ConnectVsCode } from './LiveReview.jsx'
-import NextSteps from './NextSteps.jsx'
+import NextSteps, { StepBar, useProgress } from './NextSteps.jsx'
 
 // Folders made by tools rather than written by students; left out of uploads.
 const GENERATED = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', 'env', '.idea', '.vscode', 'target', 'build', 'dist', '.gradle', '.next', 'vendor', '.mypy_cache', '.pytest_cache', '.DS_Store'])
@@ -420,6 +420,7 @@ export default function Workspace({ team, onClose }) {
 
   // Follow a run while it is going.
   const running = run && run.status !== 'done'
+  const progress = useProgress({ files: files ? files.length : null, refreshKey: versionKey, running })
   useEffect(() => {
     if (!running) return undefined
     const id = setInterval(() => api('/student/workspace/run').then((r) => r && setRun(r)).catch(() => {}), 1500)
@@ -689,8 +690,9 @@ export default function Workspace({ team, onClose }) {
 
   return (
     <div className="ws">
+      <div className="ws-top">
       <div className="ws-bar">
-        <button className="link" onClick={async () => { await saveAll(); onClose() }}>← Back to assessment</button>
+        <button className="link" onClick={async () => { await saveAll(); onClose() }}>← Home</button>
         <h1>{team?.project_title || 'Project workspace'}</h1>
         <span className="hint" aria-live="polite">{status}</span>
         <span className="spacer" />
@@ -703,6 +705,7 @@ export default function Workspace({ team, onClose }) {
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { upload([...e.target.files], false); e.target.value = '' }} />
         <input ref={folderInput} type="file" multiple hidden webkitdirectory="" directory="" onChange={(e) => { upload([...e.target.files], true); e.target.value = '' }} />
       </div>
+      <StepBar p={progress} onShow={() => setSide('steps')} />
       {connecting && <ConnectVsCode />}
       {importing && (
         <form className="ws-import" onSubmit={importRepo}>
@@ -728,6 +731,7 @@ export default function Workspace({ team, onClose }) {
           {notice && <div className="notice">{notice}</div>}
         </div>
       )}
+      </div>
 
       <aside className="ws-files" aria-label="Files">
         <div className="ws-files-head">
@@ -819,8 +823,7 @@ export default function Workspace({ team, onClose }) {
         </div>
         {side === 'steps' ? (
           <div className="ws-run">
-            <NextSteps files={files ? files.length : null} refreshKey={versionKey} running={running}
-              onOpen={(file) => openFile(file)} onRun={startRun} onTab={setSide} />
+            <NextSteps p={progress} running={running} onOpen={(file) => openFile(file)} onRun={startRun} onTab={setSide} />
           </div>
         ) : side === 'review' ? <div className="ws-run"><WhereItRuns refreshKey={versionKey} /><LiveReview url="/student/workspace/live-review" canAsk onOpen={(file) => openFile(file)} /></div> : side === 'ai' ? <AiHelp tab={tab} selection={selected_text} ai={ai} onUsed={(n) => setAi((a) => ({ ...a, used_today: n }))} /> : side === 'run' ? (
           <div className="ws-run">
@@ -844,43 +847,6 @@ export default function Workspace({ team, onClose }) {
           </div>
         ) : <History refreshKey={versionKey} />}
       </aside>
-    </div>
-  )
-}
-
-export function LockWorkspace({ reload }) {
-  const [info, setInfo] = useState(null)
-  const [confirm, setConfirm] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => { api('/student/workspace').then(setInfo).catch(() => {}) }, [])
-  if (!info) return null
-  const lock = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await api('/student/workspace/lock', { method: 'POST' })
-      reload()
-    } catch (e) {
-      setError(e.message)
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="card grid">
-      <div className="card-head"><h2>Or lock the project you wrote in the portal</h2><p>{info.files.length} files in your workspace</p></div>
-      {info.files.length === 0 ? <p className="muted">Your workspace is empty. Open the workspace to write or upload your project.</p> : !confirm ? (
-        <div><button className="primary" onClick={() => setConfirm(true)}>Lock the workspace</button></div>
-      ) : (
-        <div className="notice warn grid">
-          <span>Lock the latest version of your portal workspace ({info.files.length} files, saved {fmtDate(info.server_time)}) for your whole team? That version is what gets assessed. You can keep working afterwards, but later changes are not assessed.</span>
-          <div className="row">
-            <button className="primary" disabled={busy} onClick={lock}>{busy ? 'Locking…' : 'Yes, lock it'}</button>
-            <button onClick={() => setConfirm(false)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      <ErrorNote error={error} />
     </div>
   )
 }
