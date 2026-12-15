@@ -108,7 +108,17 @@ def test_limits_are_enforced(ws, monkeypatch):
     assert big.status_code == 413
 
 
-def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin):
+def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin, monkeypatch):
+    from datetime import timedelta
+
+    from app import live_review
+    from app.db import now
+    monkeypatch.setattr(live_review, "touch", lambda team: None)  # the test says when a version is checked
+    monkeypatch.setattr(live_review, "_check_timers", {})  # not the earlier tests' pending checks
+    monkeypatch.setattr(live_review, "_running", set())
+
+    def why(response):
+        return response.json()["detail"]
     make_window(admin)
     with SessionLocal() as db:
         from app.models import User
@@ -120,6 +130,25 @@ def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin):
     member.put("/api/student/workspace/file", json={"path": "test_calc.py",
                                                     "content": "from calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n"})
     assert member.post("/api/student/workspace/lock").status_code == 403  # only the leader
+    # the lock opens only when the latest version is checked, no "must fix" problem is left, and the project ran
+    refused = leader.post("/api/student/workspace/lock")
+    assert refused.status_code == 409 and "wait for the check" in why(refused) and "run the tests" in why(refused)
+    tid, head = team_id(), workspace.head(team_id())
+    live_review.store(tid, {"version": head, "counts": {"high": 2, "medium": 1, "low": 0}})
+    refused = leader.post("/api/student/workspace/lock")
+    assert refused.status_code == 409 and 'fix the 2 "must fix" problems' in why(refused)
+    live_review.store(tid, {"version": head, "counts": {"high": 0, "medium": 1, "low": 0}})  # "should fix" is allowed
+    with SessionLocal() as db:
+        from app.models import User, WorkspaceEvent
+        s1 = db.query(User).filter(User.login_id == "s1").one().id
+        db.add(WorkspaceEvent(team_id=tid, user_id=s1, kind="run", path="", detail={"mode": "tests", "ok": False}))
+        db.commit()
+    refused = leader.post("/api/student/workspace/lock")
+    assert refused.status_code == 409 and "without failing" in why(refused) and "must fix" not in why(refused)
+    with SessionLocal() as db:
+        db.add(WorkspaceEvent(team_id=tid, user_id=s1, kind="run", path="", detail={"mode": "tests", "ok": True},
+                              at=now() + timedelta(seconds=1)))
+        db.commit()
     done = leader.post("/api/student/workspace/lock")
     assert done.status_code == 200, done.text
     version = done.json()["commit"]
