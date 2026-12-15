@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api.js'
-import { ErrorNote } from './ui.jsx'
+import { ErrorNote, Icon } from './ui.jsx'
 import LiveReview, { ConnectVsCode } from './LiveReview.jsx'
 import NextSteps, { StepBar, useProgress } from './NextSteps.jsx'
 
@@ -693,15 +693,16 @@ export default function Workspace({ team, onClose }) {
       <div className="ws-top">
       <div className="ws-bar">
         <button className="link" onClick={async () => { await saveAll(); onClose() }}>← Home</button>
-        <h1>{team?.project_title || 'Project workspace'}</h1>
-        <span className="hint" aria-live="polite">{status}</span>
+        <div className="ws-title"><h1>{team?.project_title || 'Project workspace'}</h1><span className="hint" aria-live="polite">{status}</span></div>
         <span className="spacer" />
-        <button onClick={() => { setFromDrive(null); setImporting(importing ? null : { repo: '', branch: '', into: files && files.length ? 'imported' : '' }) }}>GitHub import</button>
-        <button onClick={() => { setImporting(null); setFromDrive(fromDrive ? null : { link: '', folder: 'data', name: '' }) }}>Google Drive data</button>
-        <button onClick={() => fileInput.current.click()}>Upload files</button>
-        <button onClick={() => folderInput.current.click()}>Upload a folder</button>
-        <a className="btn" href="/api/student/workspace/download">Download as zip</a>
-        <button onClick={() => setConnecting(!connecting)}>Connect VS Code</button>
+        <div className="ws-tools">
+          <button className={importing ? 'on' : ''} onClick={() => { setFromDrive(null); setImporting(importing ? null : { repo: '', branch: '', into: files && files.length ? 'imported' : '' }) }}><Icon name="github" size={16} />GitHub import</button>
+          <button className={fromDrive ? 'on' : ''} onClick={() => { setImporting(null); setFromDrive(fromDrive ? null : { link: '', folder: 'data', name: '' }) }}><Icon name="cloud" size={16} />Drive data</button>
+          <button onClick={() => fileInput.current.click()}><Icon name="upload" size={16} />Upload files</button>
+          <button onClick={() => folderInput.current.click()}><Icon name="folder" size={16} />Upload folder</button>
+          <a className="btn" href="/api/student/workspace/download"><Icon name="download" size={16} />Download zip</a>
+          <button className={connecting ? 'on' : ''} onClick={() => setConnecting(!connecting)}><Icon name="code" size={16} />VS Code</button>
+        </div>
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { upload([...e.target.files], false); e.target.value = '' }} />
         <input ref={folderInput} type="file" multiple hidden webkitdirectory="" directory="" onChange={(e) => { upload([...e.target.files], true); e.target.value = '' }} />
       </div>

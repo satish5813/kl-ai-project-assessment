@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, duration, fmtDate } from './api.js'
-import { ErrorNote, Steps, useNow, usePoll } from './ui.jsx'
+import { ErrorNote, Icon, Steps, useNow, usePoll } from './ui.jsx'
 import { FullReport } from './Report.jsx'
 import { ProjectCard } from './ProjectCard.jsx'
 import Workspace from './Workspace.jsx'
@@ -318,7 +318,7 @@ function StatusCard({ state, go }) {
           <div key={label} role="listitem" className={`j ${i < at ? 'done' : i === at ? 'now' : ''}`}>{label}</div>
         ))}
       </div>
-      <div className="status-now">
+      <div className={`status-now ${at < ORDER.length ? "" : "done"}`}>
         <span className="status-tag">{at < ORDER.length ? `Now: step ${at + 1} of ${ORDER.length}` : 'Finished'}</span>
         <h2>{title}</h2>
         <p className="muted">{text}</p>
@@ -495,12 +495,14 @@ export default function Student() {
       {team && (
         <div className="home-doors">
           <button className="door" onClick={() => go('workspace')}>
+            <span className="door-icon"><Icon name="code" size={24} /></span>
             <span className="door-kicker">1 · Build</span>
             <b>Workspace</b>
             <span>Write your code, see what to fix and what the AI suggests, run it, and lock it.</span>
             <span className="door-go">Open the workspace →</span>
           </button>
           <button className="door" onClick={() => go('assessment')}>
+            <span className="door-icon"><Icon name="shield" size={24} /></span>
             <span className="door-kicker">2 · Assessment</span>
             <b>Review, interview and result</b>
             <span>Follow the review after locking, answer the interview on your code, and see your marks.</span>

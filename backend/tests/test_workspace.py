@@ -126,6 +126,9 @@ def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin, monkeypatch
         db.commit()
     leader, member = login("s1"), login("s2")
     assert leader.post("/api/student/workspace/lock").status_code == 400  # empty
+    leader.put("/api/student/workspace/file", json={"path": "README.md", "content": "# Calculator\n"})
+    refused = leader.post("/api/student/workspace/lock")  # a project still being built: no code yet
+    assert refused.status_code == 400 and "no code files yet" in why(refused)
     leader.put("/api/student/workspace/file", json={"path": "calc.py", "content": "def add(a, b):\n    return a + b\n"})
     member.put("/api/student/workspace/file", json={"path": "test_calc.py",
                                                     "content": "from calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n"})
@@ -161,7 +164,7 @@ def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin, monkeypatch
         ctx = SimpleNamespace(sub=sub, repo_token=None, root=None)
         real_snapshot(ctx)
         names = sorted(p.name for p in ctx.root.iterdir() if p.name != ".git")
-    assert names == ["calc.py", "test_calc.py"] and sub.commit_sha == version
+    assert names == ["README.md", "calc.py", "test_calc.py"] and sub.commit_sha == version
     shutil.rmtree(ctx.root, ignore_errors=True)
 
 

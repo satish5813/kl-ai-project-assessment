@@ -97,3 +97,9 @@ def test_dotnet_tests_run_in_the_sandbox_without_internet(tmp_path):
     out = sandbox.run_tests(tmp_path, "pytest", ["dotnet"])
     assert out["executed"] and (out["passed"], out["failed"]) == (2, 1), out
     assert out["runs"][0]["folder"] == "Calc.Tests" and out["runs"][0]["language"] == ".NET"
+
+
+def test_only_program_files_count_as_code():
+    from app.pipeline.files import has_code
+    assert not has_code(["README.md", "LICENSE", "docs/plan.pdf", "data/students.csv", "logo.png"])
+    assert has_code(["README.md", "src/App.java"]) and has_code(["index.html"])

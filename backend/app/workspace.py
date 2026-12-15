@@ -531,7 +531,13 @@ def import_github(team_id: int, user, full_name: str, branch: str | None, into: 
                 data_bytes += size
             picked.append((item, dest_rel, size))
         if not picked:
-            raise WorkspaceError("The repository has no files that can be imported.")
+            raise WorkspaceError("This GitHub project is empty: it has no files yet. Push your code to GitHub "
+                                 "(check the branch too), then load it again.")
+        from .pipeline.files import NO_CODE, has_code
+        if not has_code(d for _, d, _ in picked) and not has_code(f["path"] for f in files(team_id)):
+            examples = ", ".join(d for _, d, _ in picked[:2])
+            raise WorkspaceError(f"This GitHub project {NO_CODE}, push it to GitHub, then load it again. "
+                                 f"It holds only {len(picked)} other file{'s' * (len(picked) != 1)}, such as {examples}.")
         with lock(team_id):
             root = ensure(team_id, user.name, user.login_id)
             existing = {f["path"].lower(): f for f in files(team_id)}

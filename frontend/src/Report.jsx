@@ -1,9 +1,55 @@
 import { useEffect, useState } from 'react'
-import { Grade, HBars, Meter, MiniFlow, Radar, Ring, Tabs } from './ui.jsx'
+import { Grade, HBars, Icon, Meter, MiniFlow, Radar, Ring, Tabs } from './ui.jsx'
 
 const n = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('en-IN'))
 const SECURITY_TOOLS = ['Bandit', 'Semgrep', 'Secrets scan']
 const SHORT = { requirements: 'Requirements', design: 'Design', implementation: 'Code', testing: 'Testing', documentation: 'Docs', originality: 'Originality', teamwork: 'Teamwork' }
+
+/** Six tiles that say in one look how each check went. A tile opens its part of the report. */
+function Glance({ report, quality, security, onOpen }) {
+  const { review, tests, plagiarism, ai, run } = report
+  const box = tests ? tests.sandbox : null
+  const high = (list) => list.filter((f) => f.severity === 'high').length
+  const tone = (bad, warn) => (bad ? 'bad' : warn ? 'warn' : 'good')
+  const tiles = [
+    { key: 'quality', icon: 'code', title: 'Code review',
+      value: review ? n(quality.length) : '—', unit: 'findings',
+      note: !review ? 'Not run' : high(quality) ? `${high(quality)} must fix` : quality.length ? 'Nothing serious' : 'Clean',
+      tone: !review ? 'off' : tone(high(quality), quality.length > 20) },
+    { key: 'security', icon: 'shield', title: 'Security',
+      value: review ? n(security.length) : '—', unit: 'warnings',
+      note: !review ? 'Not run' : high(security) ? `${high(security)} serious` : security.length ? 'Worth a look' : 'None found',
+      tone: !review ? 'off' : tone(high(security), security.length) },
+    { key: 'testing', icon: 'flask', title: 'Tests',
+      value: box && box.executed ? `${box.pass_pct}%` : n(tests ? tests.test_functions : null), unit: box && box.executed ? 'passed' : 'written',
+      note: box && box.executed ? `${box.passed} passed, ${box.failed} failed` : tests && tests.test_functions ? 'Could not be run' : 'No tests yet',
+      tone: box && box.executed ? tone(box.failed && box.pass_pct < 50, box.failed) : tone(!(tests && tests.test_functions), true) },
+    { key: 'running', icon: 'play', title: 'Running app',
+      value: run && run.started ? 'Started' : run && run.attempted ? 'Failed' : '—', unit: '',
+      note: run && run.started ? `${run.pages.filter((x) => x.file).length} screenshots` : run && run.note ? 'See why' : 'No web page',
+      tone: run && run.started ? 'good' : run && run.attempted ? 'bad' : 'off' },
+    { key: 'originality', icon: 'copy', title: 'Plagiarism',
+      value: plagiarism && plagiarism.pct !== null && plagiarism.pct !== undefined ? `${plagiarism.pct}%` : '—', unit: 'match',
+      note: !plagiarism || plagiarism.pct === null || plagiarism.pct === undefined ? 'Nothing to compare' : plagiarism.pct >= 40 ? 'High: needs a look' : plagiarism.pct >= 25 ? 'Some overlap' : 'Original',
+      tone: !plagiarism || plagiarism.pct === null || plagiarism.pct === undefined ? 'off' : tone(plagiarism.pct >= 40, plagiarism.pct >= 25) },
+    { key: 'originality', icon: 'robot', title: 'AI-written',
+      value: ai ? `${ai.pct}%` : '—', unit: 'estimate',
+      note: !ai ? 'Not checked' : ai.pct >= 70 ? 'Mostly AI' : ai.pct >= 40 ? 'Partly AI' : 'Mostly by hand',
+      tone: !ai ? 'off' : tone(ai.pct >= 70, ai.pct >= 40) },
+  ]
+  return (
+    <div className="glance" role="list" aria-label="Review at a glance">
+      {tiles.map((t) => (
+        <button key={t.title} role="listitem" className={`glance-tile ${t.tone}`} onClick={() => onOpen(t.key)}>
+          <span className="glance-icon"><Icon name={t.icon} size={20} /></span>
+          <span className="glance-title">{t.title}</span>
+          <span className="glance-value">{t.value}{t.unit && <small> {t.unit}</small>}</span>
+          <span className="glance-note">{t.note}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 /** Score ring, grade and the headline numbers, on the dark band. */
 export function ScoreHero({ title, sub, total, grade, plagiarism, ai, type, label = 'Project score', children }) {
@@ -544,6 +590,7 @@ export function FullReport({ report, rubric, total, grade, showTeams, before = [
 
         {show('summary') && (
           <>
+            <Glance report={report} quality={quality} security={security} onOpen={setTab} />
             <div className="grid split">
               <div className="card">
                 <div className="card-head"><h2>Marks by criterion</h2><p>Each spoke is one rubric criterion. Further out is better.</p></div>

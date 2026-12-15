@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api } from './api.js'
-import { Brand, ErrorNote, MiniFlow } from './ui.jsx'
+import { Brand, ErrorNote, Icon, MiniFlow } from './ui.jsx'
 import Student from './Student.jsx'
 import Admin from './Admin.jsx'
 import './styles.css'
@@ -75,8 +75,8 @@ function App() {
         <div className="topbar-in">
           <Brand />
           <span className="spacer" />
-          <span className="who">{user.name}, {user.login_id}</span>
-          <button onClick={signOut}>Sign out</button>
+          <span className="who"><b>{user.name}</b><small>{user.login_id}</small></span>
+          <button className="signout" onClick={signOut} aria-label="Sign out"><Icon name="exit" size={17} /><span>Sign out</span></button>
         </div>
       </header>
       <Student />

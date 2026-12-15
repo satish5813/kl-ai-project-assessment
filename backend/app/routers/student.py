@@ -13,6 +13,7 @@ from ..ai.gateway import Gateway
 from ..db import get_db, iso, now
 from ..models import Interview, Submission, User, Window, WorkspaceEvent
 from ..pipeline import apprun, improve
+from ..pipeline.files import NO_CODE
 from ..security import audit, current_user, get_settings, require_student
 
 def shot_file(submission_id: int, name: str) -> FileResponse:
@@ -252,6 +253,8 @@ def lock(body: LockBody, user: User = Depends(require_student), db: Session = De
     head = next((b for b in github.list_branches(info["full_name"], token) if b["name"] == body.branch), None)
     if not head:
         raise HTTPException(404, "That branch does not exist in the repository.")
+    if not github.has_code(info["full_name"], token):
+        raise HTTPException(400, f"This GitHub project {NO_CODE}, push it to GitHub, then lock.")
     sub = Submission(team_id=user.team_id, window_id=window.id, repo_full_name=info["full_name"], branch=head["name"],
                      commit_sha=head["sha"], locked_by=user.id, locked_at=now())
     db.add(sub)

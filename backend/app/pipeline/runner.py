@@ -30,7 +30,7 @@ from . import (
     structure,
 )
 from .agents import AGENTS, SkipStep
-from .files import load_sources
+from .files import NO_CODE, load_sources
 from .snapshot import StepError
 
 log = logging.getLogger("pipeline")
@@ -216,6 +216,10 @@ def process(submission_id: int) -> None:
                     aborted, sub.status, sub.error = True, "failed", stage.proof
                 else:
                     ctx.sources = load_sources(ctx.root)
+                    if not ctx.sources:
+                        stage.status, stage.proof = "failed", "The locked project has no code files."
+                        aborted, sub.status, sub.error = True, "failed", (
+                            f"The locked project {NO_CODE}. Ask the admin to reopen the lock, add the code, and lock again.")
             if stage.key == "type":
                 ctx.rubric = scoring.load_rubric(ctx.facts.get("type", {}).get("family", "software"))
             if stage.key == "lead" and stage.status != "done":
