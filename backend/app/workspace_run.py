@@ -269,6 +269,8 @@ def _languages(root: Path) -> list[str]:
         langs.append("java")
     if list(root.glob("**/composer.json")) or list(root.glob("**/phpunit.xml*")):
         langs.append("php")
+    if sandbox.dotnet_files(root, (".sln", ".slnx", ".csproj")):
+        langs.append("dotnet")
     return langs
 
 
@@ -276,7 +278,7 @@ def _run_tests(team_id: int, root: Path) -> tuple[bool, dict]:
     languages = _languages(root)
     if not languages:
         return False, {"note": "No tests were found. Add pytest tests, a package.json with a test script, a Maven or "
-                               "Gradle project, or PHPUnit tests."}
+                               "Gradle project, PHPUnit tests, or a .NET test project."}
     result = sandbox.run_tests(root, f"ws{team_id}", languages)
     ran = result.get("passed", 0) + result.get("failed", 0)
     if not result.get("executed"):
@@ -346,9 +348,9 @@ def where_it_runs(team_id: int) -> dict:
         if test_langs:
             rows.append({"what": "Run tests", "where": ", ".join(f"{sandbox.LABELS[x]} sandbox" for x in test_langs),
                          "image": ", ".join(IMAGES[x] for x in test_langs), "ready": all(x in ready for x in test_langs),
-                         "how": "pytest, npm test, Maven or Gradle, PHPUnit, as the project sets up"})
+                         "how": "pytest, npm test, Maven or Gradle, PHPUnit, dotnet test, as the project sets up"})
         else:
-            notes.append("Test files were found, but no package file (requirements, package.json, pom.xml, composer.json) "
+            notes.append("Test files were found, but no package file (requirements, package.json, pom.xml, composer.json, .csproj) "
                          "says how to run them.")
     try:
         spec, reason = apprun.plan(root, sources)

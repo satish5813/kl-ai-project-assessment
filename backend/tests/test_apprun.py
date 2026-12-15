@@ -111,3 +111,16 @@ def test_php_projects_get_a_start_plan(tmp_path):
     (tmp_path / "about.php").write_text("<?php echo 'about';")
     spec, _ = _plan(tmp_path)
     assert spec["kind"] == "PHP site" and spec["start"] == "php -S 0.0.0.0:8080" and spec["path"] == "/"
+
+
+def test_aspnet_apps_get_a_start_plan_and_test_projects_do_not(tmp_path):
+    (tmp_path / "Api").mkdir()
+    (tmp_path / "Api" / "Api.csproj").write_text(
+        '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="Swashbuckle.AspNetCore" /></ItemGroup></Project>')
+    (tmp_path / "Api" / "Program.cs").write_text("var app = WebApplication.Create(args); app.Run();")
+    (tmp_path / "Api.Tests").mkdir()
+    (tmp_path / "Api.Tests" / "Api.Tests.csproj").write_text(
+        '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" /></ItemGroup></Project>')
+    spec, _ = _plan(tmp_path)
+    assert spec["kind"] == "ASP.NET app (.NET)" and spec["folder"] == "Api" and spec["path"] == "/swagger"
+    assert spec["env"]["DOTNET_TARGET"] == "Api.csproj" and "$DOTNET_TARGET" in spec["start"]

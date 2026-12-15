@@ -20,7 +20,7 @@ SECRET_PATTERNS = [
         r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\b\s*[:=]\s*['\"]([^'\"\s]{8,})['\"]")),
 ]
 PLACEHOLDER = re.compile(r"(?i)your|xxx|changeme|example|placeholder|<|\$\{|dummy|test|sample|todo")
-TEST_FUNC = re.compile(r"^\s*(?:def test_\w+|(?:it|test)\s*\(|@Test\b|func Test\w+)", re.M)
+TEST_FUNC = re.compile(r"^\s*(?:def test_\w+|(?:it|test)\s*\(|@Test\b|func Test\w+|\[(?:Fact|Theory|Test|TestMethod|TestCase)\b)", re.M)
 
 
 def _tool(name: str) -> str | None:
@@ -238,13 +238,14 @@ def run_tests(ctx) -> tuple[str, dict]:
         "files": [s.path for s in test_files[:30]],
     }
     # Run the team's own tests, but only inside the sandbox. Without it, tests are counted and not run.
-    kinds = {"python": "python", "javascript": "javascript", "typescript": "javascript", "java": "java", "kotlin": "java", "php": "php"}
-    languages = [lang for lang in ("python", "javascript", "java", "php") if any(kinds.get(s.lang) == lang for s in test_files)]
+    kinds = {"python": "python", "javascript": "javascript", "typescript": "javascript", "java": "java", "kotlin": "java",
+             "php": "php", "csharp": "dotnet"}
+    languages = [lang for lang in ("python", "javascript", "java", "php", "dotnet") if any(kinds.get(s.lang) == lang for s in test_files)]
     if languages and sandbox.ready():
         facts["sandbox"] = sandbox.run_tests(root, str(ctx.sub.id), languages)
         facts["executed"] = bool(facts["sandbox"].get("executed"))
     elif test_files and sandbox.ready():
-        facts["sandbox"] = {"executed": False, "note": "The sandbox runs Python, JavaScript, TypeScript, Java, Kotlin and PHP tests."}
+        facts["sandbox"] = {"executed": False, "note": "The sandbox runs Python, JavaScript, TypeScript, Java, Kotlin, PHP and .NET (C#) tests."}
     ctx.facts["tests"] = facts
     proof = f"{functions} test cases in {len(test_files)} files · CI {'configured' if ci else 'not configured'}"
     box = facts.get("sandbox")

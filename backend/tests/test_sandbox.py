@@ -58,3 +58,42 @@ def test_gradle_projects_are_found_and_android_is_told_apart(tmp_path):
     assert not sandbox._uses_android(tmp_path / "api") and sandbox._uses_android(tmp_path / "app")
     suite = sandbox.SUITE.findall('<?xml version="1.0"?>\n<testsuite name="demo.CalcTest" tests="4" skipped="0" failures="1" errors="0">')
     assert len(suite) == 1 and 'failures="1"' in suite[0]
+
+
+def test_reads_the_summary_of_each_dotnet_runner():
+    classic = ("Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 5 ms - A.Tests.dll (net8.0)\n"
+               "Failed!  - Failed:     1, Passed:     4, Skipped:     1, Total:     6, Duration: 9 ms - B.Tests.dll (net8.0)")
+    assert sandbox._dotnet_counts(classic) == {"passed": 7, "failed": 1, "errors": 0, "skipped": 1}
+    newer = "Test run summary: Passed!\n  total: 5\n  failed: 0\n  succeeded: 5\n  skipped: 0"
+    assert sandbox._dotnet_counts(newer) == {"passed": 5, "failed": 0, "errors": 0, "skipped": 0}
+    assert sandbox._dotnet_counts("Build FAILED.") is None
+
+
+def test_dotnet_files_skip_build_folders(tmp_path):
+    for path in ("App.sln", "src/App/App.csproj", "src/App/bin/Debug/App.csproj", "node_modules/x/Y.csproj"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text("<Project/>")
+    found = [p.relative_to(tmp_path).as_posix() for p in sandbox.dotnet_files(tmp_path, (".sln", ".csproj"))]
+    assert found == ["App.sln", "src/App/App.csproj"]
+
+
+def test_dotnet_tests_run_in_the_sandbox_without_internet(tmp_path):
+    if "dotnet" not in sandbox.available(refresh=True):
+        pytest.skip("Docker or the .NET sandbox image is not available")
+    calc = tmp_path / "Calc.Tests"
+    calc.mkdir()
+    (calc / "Calc.Tests.csproj").write_text(
+        '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework>'
+        "<ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup>"
+        '<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />'
+        '<PackageReference Include="xunit" Version="2.9.2" />'
+        '<PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" /></ItemGroup></Project>')
+    (calc / "CalcTests.cs").write_text(
+        "using Xunit;\npublic class CalcTests {\n"
+        "  [Fact] public void Adds() => Assert.Equal(2, 1 + 1);\n"
+        "  [Fact] public void WrongOnPurpose() => Assert.Equal(3, 1 + 1);\n"
+        "  [Fact] public async Task NoInternet() => await Assert.ThrowsAnyAsync<Exception>("
+        "() => new HttpClient().GetStringAsync(\"https://example.com\"));\n}\n")
+    out = sandbox.run_tests(tmp_path, "pytest", ["dotnet"])
+    assert out["executed"] and (out["passed"], out["failed"]) == (2, 1), out
+    assert out["runs"][0]["folder"] == "Calc.Tests" and out["runs"][0]["language"] == ".NET"

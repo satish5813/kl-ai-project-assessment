@@ -31,7 +31,7 @@ The code is in this folder (GitHub: `satish5813/kl-ai-project-assessment`, priva
   max_output_tokens)`. It hides students' names, counts tokens and limits parallel calls. Prices are kept in Settings
   (`ai_prices`: 0.30 / 2.50 USD per million tokens in/out, 90 INR per USD).
 - **Sandboxes:** Docker images built from `backend/tools/sandbox/`: `pa-sandbox-python:1`, `pa-sandbox-node:2`,
-  `pa-sandbox-java:1`, `pa-sandbox-gradle:1`, `pa-sandbox-php:1`, `pa-sandbox-browser:1`, `pa-sandbox-proxy:4`. Packages
+  `pa-sandbox-java:1`, `pa-sandbox-gradle:1`, `pa-sandbox-php:1`, `pa-sandbox-dotnet:1`, `pa-sandbox-browser:1`, `pa-sandbox-proxy:5`. Packages
   are installed through a registry-only proxy, then the container is cut off from every network before student
   code runs. Limits: Run file 1 GB, 2 CPUs, 30 s; Start app: app 3 GB + browser 2 GB + database 1.5 GB.
 - Key files:

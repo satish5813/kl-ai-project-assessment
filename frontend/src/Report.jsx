@@ -662,7 +662,7 @@ export function FullReport({ report, rubric, total, grade, showTeams, before = [
         {show('testing') && tests && (
           <>
             <div className="card">
-              <div className="card-head"><h2>Testing</h2><p>Python, JavaScript, TypeScript, Java, Kotlin and PHP tests are run in locked-down containers, never on this server directly.</p></div>
+              <div className="card-head"><h2>Testing</h2><p>Python, JavaScript, TypeScript, Java, Kotlin, PHP and C# tests are run in locked-down containers, never on this server directly.</p></div>
               <MiniFlow steps={[
                 { label: 'Find tests', sub: `${n(tests.test_functions)} test cases in ${n(tests.test_files)} files`, kind: 'tool' },
                 { label: 'Docker sandbox', sub: 'Python, JS, Java, PHP · no open internet', kind: 'tool', off: !box },
