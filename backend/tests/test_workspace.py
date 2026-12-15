@@ -228,6 +228,8 @@ def test_import_a_repository_with_all_its_folders(ws, monkeypatch, tmp_path):
     (source / "package.json").write_text('{"name": "shop"}\n')
     (source / "node_modules" / "x").mkdir(parents=True)
     (source / "node_modules" / "x" / "i.js").write_text("x\n")
+    (source / "coverage").mkdir()
+    (source / "coverage" / "lcov.js").write_text("x\n")  # made by a test tool, so left out too
     workspace.git(["init", "-q", "-b", "main"], cwd=source)
     workspace.git(["add", "-A"], cwd=source)
     workspace.git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"], cwd=source)
@@ -248,6 +250,10 @@ def test_import_a_repository_with_all_its_folders(ws, monkeypatch, tmp_path):
     again = alice.post("/api/student/workspace/import", json={"repo": "someone/shop"})
     assert again.status_code == 409  # would replace files
     assert alice.post("/api/student/workspace/import", json={"repo": "someone/shop", "into": "copy"}).status_code == 200
+    monkeypatch.setattr(workspace, "MAX_FILES", 5)  # 4 files are in the workspace now; 2 more would be too many
+    big = alice.post("/api/student/workspace/import", json={"repo": "someone/shop", "into": "third"})
+    assert big.status_code == 413
+    assert "has 2 code files" in big.text and "plus 4 files already" in big.text and "src/ (1 file)" in big.text
 
 
 def test_ai_help_answers_and_is_limited(ws, monkeypatch):
