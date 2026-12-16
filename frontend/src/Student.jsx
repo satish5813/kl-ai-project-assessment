@@ -7,7 +7,7 @@ import Workspace from './Workspace.jsx'
 import { CodeSummary, useProgress } from './NextSteps.jsx'
 import ReviewPoints from './ReviewPoints.jsx'
 
-const ORDER = ['Bring your code', 'Lock project', 'Review', 'Interview', 'Result']
+const ORDER = ['Bring your code', 'Submit', 'Review', 'Interview', 'Result']
 
 function stepIndex(state) {
   const { phase, github, interview } = state
@@ -151,13 +151,13 @@ function SelectProject({ reload }) {
         </div>
       )}
       <ErrorNote error={error} />
-      {repo && branch && !confirm && <div><button className="primary" onClick={() => setConfirm(true)}>Lock this project</button></div>}
+      {repo && branch && !confirm && <div><button className="primary" onClick={() => setConfirm(true)}>Submit this project</button></div>}
       {confirm && (
         <div className="notice warn grid">
-          <span>Lock <b>{repo.full_name}</b> on branch <b>{branch}</b> for your whole team? The latest commit on that
-            branch is what gets assessed. This can't be changed after locking.</span>
+          <span>Submit <b>{repo.full_name}</b> on branch <b>{branch}</b> for your whole team? The latest commit on that
+            branch is what gets reviewed. If changes are needed, your admin can open it again.</span>
           <div className="row">
-            <button className="primary" disabled={busy} onClick={lock}>{busy ? 'Locking…' : 'Yes, lock it'}</button>
+            <button className="primary" disabled={busy} onClick={lock}>{busy ? 'Submitting…' : 'Yes, submit it'}</button>
             <button onClick={() => setConfirm(false)}>Cancel</button>
           </div>
         </div>
@@ -284,17 +284,18 @@ function StatusCard({ state, go }) {
     action = ['Open the workspace', 'workspace']
   } else if (at === 1) {
     if (phase === 'missed') {
-      title = 'The time to lock has closed'
-      text = `Locking closed on ${fmtDate(win.closes_at)} and your team did not lock a project. Ask your admin to open it again.`
+      title = 'The time to submit has closed'
+      text = `Submitting closed on ${fmtDate(win.closes_at)} and your team did not submit a project. Ask your admin to open it again.`
     } else {
-      title = 'Fix the errors, run it, then lock it'
-      text = phase === 'select'
-        ? `The workspace shows what to fix and what the AI suggests. ${team.is_leader ? 'You' : team.leader || 'Your team leader'} can lock once the errors are fixed and the project runs. Locking closes on ${fmtDate(win.closes_at)}.`
-        : phase === 'not_open' ? `Get it ready now. Locking opens on ${fmtDate(win.opens_at)}.` : 'Get it ready now. Your admin opens the assessment.'
+      title = state.reopened ? 'Make the changes, then submit again' : 'Check it, run it, then submit it'
+      text = state.reopened ? `Your admin asked for changes: ${state.reopened.note}`
+        : phase === 'select'
+          ? `The workspace shows what to fix and what the AI suggests. ${team.is_leader ? 'You submit' : `${team.leader || 'Your team leader'} submits`} it for review when ready. Submitting closes on ${fmtDate(win.closes_at)}.`
+          : phase === 'not_open' ? `Get it ready now. Submitting opens on ${fmtDate(win.opens_at)}.` : 'Get it ready now. Your admin opens the assessment.'
       action = ['Open the workspace', 'workspace']
     }
   } else if (at === 2) {
-    title = phase === 'failed' ? 'The review could not finish' : phase === 'processing' ? 'Your project is being reviewed' : 'Your project is locked'
+    title = phase === 'failed' ? 'The review could not finish' : phase === 'processing' ? 'Your project is being reviewed' : 'Your project is submitted'
     text = phase === 'failed' ? 'Your admin has been shown the reason and can run it again.'
       : phase === 'processing' ? 'The tools and the AI are checking it now. You can follow each step.' : 'The review starts when your admin starts it.'
     action = ['See the review', 'assessment']
@@ -392,31 +393,31 @@ export default function Student() {
             <h1>Assessment</h1>
             <p>{[win && win.title, team && team.name].filter(Boolean).join(' · ') || 'Project assessment'}</p>
           </div>
-          {win && phase === 'select' && <span className="pill lead">Locking closes {fmtDate(win.closes_at)}</span>}
+          {win && phase === 'select' && <span className="pill lead">Submitting closes {fmtDate(win.closes_at)}</span>}
         </div>
         <Stepper state={state} />
 
         {phase === 'none' && <div className="card"><h2>Nothing is scheduled yet</h2><p className="muted">Your admin has not opened an assessment. Get your project ready in the workspace.</p></div>}
         {phase === 'not_open' && (
           <div className="card">
-            <h2>Locking opens in {duration(new Date(win.opens_at) - now)}</h2>
+            <h2>Submitting opens in {duration(new Date(win.opens_at) - now)}</h2>
             <p className="muted">Opens {fmtDate(win.opens_at)} and closes {fmtDate(win.closes_at)}. Only the admin can change these times.</p>
           </div>
         )}
-        {phase === 'missed' && <div className="card"><h2>The time to lock has closed</h2><p className="muted">It closed on {fmtDate(win.closes_at)} and your team did not lock a project. Contact your admin.</p></div>}
+        {phase === 'missed' && <div className="card"><h2>The time to submit has closed</h2><p className="muted">It closed on {fmtDate(win.closes_at)} and your team did not submit a project. Contact your admin.</p></div>}
 
         {phase === 'select' && team && (
           <div className="card ws-card">
             <div>
-              <h2>Lock the project you built in the workspace</h2>
-              <p className="muted">{team.is_leader ? 'You lock it' : `${team.leader || 'Your team leader'} locks it`} from the workspace's Steps, once the errors are fixed and saved and the project runs. The workspace checks this for you.</p>
+              <h2>Submit the project you built in the workspace</h2>
+              <p className="muted">{team.is_leader ? 'You submit it' : `${team.leader || 'Your team leader'} submits it`} from the workspace's Steps. After the review, your admin can open it again if changes are needed.</p>
             </div>
             <button className="primary" onClick={() => go('workspace')}>Open the workspace</button>
           </div>
         )}
         {['none', 'not_open', 'select'].includes(phase) && (
           <details className="card more">
-            <summary><b>Or lock a GitHub repository instead</b> <span className="hint">for teams that work on GitHub, not in the workspace</span></summary>
+            <summary><b>Or submit a GitHub repository instead</b> <span className="hint">for teams that work on GitHub, not in the workspace</span></summary>
             <div className="grid" style={{ marginTop: 14 }}>
               <ConnectGitHub state={state} reload={load} />
               {phase === 'select' && state.github.login && team && team.is_leader && <SelectProject reload={load} />}
@@ -498,14 +499,14 @@ export default function Student() {
             <span className="door-icon"><Icon name="code" size={24} /></span>
             <span className="door-kicker">1 · Build</span>
             <b>Workspace</b>
-            <span>Write your code, see what to fix and what the AI suggests, run it, and lock it.</span>
+            <span>Write your code, see what to fix and what the AI suggests, run it, and submit it.</span>
             <span className="door-go">Open the workspace →</span>
           </button>
           <button className="door" onClick={() => go('assessment')}>
             <span className="door-icon"><Icon name="shield" size={24} /></span>
             <span className="door-kicker">2 · Assessment</span>
             <b>Review, interview and result</b>
-            <span>Follow the review after locking, answer the interview on your code, and see your marks.</span>
+            <span>Follow the review after submitting, answer the interview on your code, and see your marks.</span>
             <span className="door-go">Go to the assessment →</span>
           </button>
         </div>

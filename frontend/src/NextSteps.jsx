@@ -64,12 +64,12 @@ export function useProgress({ files, refreshKey, running } = {}) {
   return {
     ready: true, error, reload: load, live, state, history, count, ai, checks, must, should, problems,
     advice: ai.next_steps || [], tests, app, failed, checking, phase, locked, done, rules,
-    canLock: phase === 'select' && !!state.team?.is_leader && rules.every((r) => r.ok),
+    canLock: phase === 'select' && !!state.team?.is_leader && count > 0, // the steps are advice; the review checks again
     current: locked ? -1 : done.indexOf(false), finished: locked ? 4 : done.filter(Boolean).length,
   }
 }
 
-const STEP_TITLES = ['Bring your code in', 'Fix the errors', 'Run it and check it works', 'Lock your project']
+const STEP_TITLES = ['Bring your code in', 'Fix the errors', 'Run it and check it works', 'Submit for review']
 
 // One line above the editor: where the team is and the single most useful thing to do now.
 export function StepBar({ p, onShow }) {
@@ -79,15 +79,15 @@ export function StepBar({ p, onShow }) {
   const ph = p.phase
   if (at === -1) {
     text = ph === 'approved' ? 'Your review is out. Work through your review points: each fix you save is checked again and ticks itself.'
-      : ph === 'processing' ? 'Your locked project is being reviewed now. Watch each step in the panel.'
+      : ph === 'processing' ? 'Your project is being reviewed now. Watch each step in the panel.'
         : ph === 'reviewed' ? 'The review is done. Take the interview on the Assessment page; marks come after the admin approves.'
           : ph === 'failed' ? 'The review could not finish. Your admin can see why and run it again.'
-            : 'Your project is locked. The review starts when the admin starts it.'
+            : 'Your project is submitted. The review starts when the admin starts it.'
   }
   else if (at === 0) text = 'Bring your project in: load it from GitHub, upload a folder, or start with an empty file.'
   else if (at === 1) text = p.checking ? 'Checking your latest change…' : `Fix ${p.must ? plural(p.must, '"must fix" problem') : 'the problems'} and save. ${p.advice[0] ? `The AI suggests: ${p.advice[0]}` : ''}`
   else if (at === 2) text = p.failed.length ? 'Your last run failed. Fix it, save, and run again.' : 'Run the tests or start the app to check that it works.'
-  else text = p.canLock ? 'Everything is ready. Lock your project for the whole team.' : 'Lock your project once the steps above are done.'
+  else text = p.canLock ? 'Submit your project for review when ready, from the Steps.' : 'Your team leader submits the project for review.'
   return (
     <div className={`ws-guide ${at === -1 ? 'all' : ''}`}>
       <span className="ws-guide-step">{at === -1 ? 'Done' : `Step ${at + 1} of 4`}</span>
@@ -163,12 +163,12 @@ export default function NextSteps({ p, onOpen, onRun, onTab, running }) {
     : <span className={`pill ${run.ok ? 'good' : 'bad'}`}>{what}: {run.ok ? good : 'failed'}</span>)
 
   const lockText = () => {
-    if (p.locked) return `Locked${submission?.locked_at ? ` on ${fmtDate(submission.locked_at)}` : ''}. The admin starts the review; your marks come after it.`
-    if (!win || phase === 'none') return 'No assessment is open yet. Your admin opens one, then you can lock.'
-    if (phase === 'not_open') return `Locking opens on ${fmtDate(win.opens_at)}.`
-    if (phase === 'missed') return `The time to lock closed on ${fmtDate(win.closes_at)}. Ask your admin to open it again.`
-    if (!team?.is_leader) return `Only ${team?.leader || 'your team leader'} can lock, and only once the errors are fixed and the project runs. Locking closes on ${fmtDate(win.closes_at)}.`
-    return `Lock opens once the errors are fixed and saved, and the project runs. Locking closes on ${fmtDate(win.closes_at)}.`
+    if (p.locked) return `Submitted${submission?.locked_at ? ` on ${fmtDate(submission.locked_at)}` : ''}. The admin starts the review; your marks come after it.`
+    if (!win || phase === 'none') return 'No assessment is open yet. Your admin opens one, then you can submit.'
+    if (phase === 'not_open') return `Submitting opens on ${fmtDate(win.opens_at)}.`
+    if (phase === 'missed') return `The time to submit closed on ${fmtDate(win.closes_at)}. Ask your admin to open it again.`
+    if (!team?.is_leader) return `${team?.leader || 'Your team leader'} submits the project for the team. Submitting closes on ${fmtDate(win.closes_at)}.`
+    return `Submit when you are ready. The ticks below are good to have, not required: the review checks everything again. Submitting closes on ${fmtDate(win.closes_at)}.`
   }
 
   const steps = [
@@ -234,14 +234,13 @@ export default function NextSteps({ p, onOpen, onRun, onTab, running }) {
           </ul>
           {team?.is_leader && (!confirm ? (
             <div>
-              <button className="primary" disabled={!p.canLock} onClick={() => setConfirm(true)}>Lock the project</button>
-              {!p.canLock && <span className="hint" style={{ marginLeft: 10 }}>Opens when every line above has a tick.</span>}
+              <button className="primary" disabled={!p.canLock} onClick={() => setConfirm(true)}>Submit for review</button>
             </div>
           ) : (
             <div className="notice warn grid">
-              <span>Lock the latest version ({plural(count, 'file')}) for your whole team? That version is what gets assessed. You can keep working, but later changes are not assessed.</span>
+              <span>Submit the latest version ({plural(count, 'file')}) for your whole team? That version is what gets reviewed. If changes are needed after the review, your admin can open it again for you.</span>
               <div className="row">
-                <button className="primary" disabled={busy} onClick={lock}>{busy ? 'Locking…' : 'Yes, lock it'}</button>
+                <button className="primary" disabled={busy} onClick={lock}>{busy ? 'Submitting…' : 'Yes, submit it'}</button>
                 <button onClick={() => setConfirm(false)}>Not yet</button>
               </div>
             </div>
@@ -253,6 +252,11 @@ export default function NextSteps({ p, onOpen, onRun, onTab, running }) {
 
   return (
     <div className="guide">
+      {state.reopened && (
+        <div className="notice warn">
+          <b>Your admin opened the project again for changes.</b> {state.reopened.note} Make the changes, save, then submit again.
+        </div>
+      )}
       <div className="guide-head">
         <h3>{current === -1 ? 'All steps done' : 'Your next steps'}</h3>
         <span className="hint">{p.finished} of 4 done</span>
@@ -304,10 +308,10 @@ function AfterLock({ p, onOpen }) {
       ) : (
         <>
           <div className="guide-head">
-            <h3>{phase === 'processing' ? 'Being reviewed' : phase === 'reviewed' ? 'Review done' : phase === 'failed' ? 'Review stopped' : 'Locked'}</h3>
-            {submission?.locked_at && <span className="hint">Locked {fmtDate(submission.locked_at)}</span>}
+            <h3>{phase === 'processing' ? 'Being reviewed' : phase === 'reviewed' ? 'Review done' : phase === 'failed' ? 'Review stopped' : 'Submitted'}</h3>
+            {submission?.locked_at && <span className="hint">Submitted {fmtDate(submission.locked_at)}</span>}
           </div>
-          {phase === 'locked' && <p className="hint">Your project is locked. The review starts when the admin starts it; you will see each step here.</p>}
+          {phase === 'locked' && <p className="hint">Your project is submitted. The review starts when the admin starts it; you will see each step here.</p>}
           {stages && <Flow stages={stages} vertical />}
           {phase === 'reviewed' && <p className="hint">Next: the interview on your own code, on the Assessment page. Marks come after the admin approves.</p>}
         </>

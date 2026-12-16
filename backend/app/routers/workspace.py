@@ -18,6 +18,7 @@ from ..models import ExtensionToken, Submission, Team, User, WorkspaceEvent
 from ..pipeline import apprun, database
 from ..pipeline.files import NO_CODE, has_code
 from ..security import audit, extension_expiry, new_extension_token, require_admin, require_student
+from . import student
 from .student import _need_leader, _need_open_window
 
 router = APIRouter(prefix="/api", tags=["workspace"])
@@ -552,20 +553,17 @@ def lock_workspace(user: User = Depends(require_student), db: Session = Depends(
         raise HTTPException(400, "The workspace is empty. Write or upload your project first.")
     if not has_code(f["path"] for f in workspace.files(team_id)):
         raise HTTPException(400, f"Your workspace {NO_CODE}, then lock.")
+    # The steps are advice, not a gate: the review checks everything again, and an admin can reopen the project
+    # for changes. What is still open is returned, so the student sees it after submitting.
     left = live_review.lock_blockers(db, team_id)
-    if left:
-        raise HTTPException(409, f"Not ready to lock yet. First {'; then '.join(left)}. "
-                                 "The Steps in the workspace show what is left.")
     with workspace.lock(team_id):
         version = workspace.head(team_id)
-        sub = Submission(team_id=team_id, window_id=window.id, repo_full_name=workspace.repo_name(team_id),
-                         branch="main", commit_sha=version, locked_by=user.id, locked_at=now())
-        db.add(sub)
-        db.flush()
+        sub = student.place_submission(db, team_id, window, repo_full_name=workspace.repo_name(team_id),
+                                       branch="main", commit_sha=version, locked_by=user.id, locked_at=now())
         workspace.tag(team_id, f"locked-{sub.id}", version)
     audit(db, user, "project_locked", f"submission:{sub.id}", {"repo": sub.repo_full_name, "commit": version})
     _event(db, user, "lock", "", {"version": version, "submission": sub.id})
-    return {"ok": True, "commit": version}
+    return {"ok": True, "commit": version, "open_steps": left}
 
 
 # ------------------------------------------------------------------ what teachers see

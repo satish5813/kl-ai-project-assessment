@@ -44,7 +44,8 @@ export function Grade({ value, small }) {
 }
 
 const STATUS = {
-  locked: ['Locked', ''],
+  locked: ['Submitted', ''],
+  reopened: ['Open for changes', 'warn'],
   queued: ['In queue', 'warn'],
   processing: ['Processing', 'ai'],
   reviewed: ['Ready for approval', 'warn'],

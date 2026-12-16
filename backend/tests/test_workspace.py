@@ -109,10 +109,7 @@ def test_limits_are_enforced(ws, monkeypatch):
 
 
 def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin, monkeypatch):
-    from datetime import timedelta
-
     from app import live_review
-    from app.db import now
     monkeypatch.setattr(live_review, "touch", lambda team: None)  # the test says when a version is checked
     monkeypatch.setattr(live_review, "_check_timers", {})  # not the earlier tests' pending checks
     monkeypatch.setattr(live_review, "_running", set())
@@ -133,39 +130,40 @@ def test_team_locks_its_workspace_and_the_review_reads_it(ws, admin, monkeypatch
     member.put("/api/student/workspace/file", json={"path": "test_calc.py",
                                                     "content": "from calc import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n"})
     assert member.post("/api/student/workspace/lock").status_code == 403  # only the leader
-    # the lock opens only when the latest version is checked, no "must fix" problem is left, and the project ran
-    refused = leader.post("/api/student/workspace/lock")
-    assert refused.status_code == 409 and "wait for the check" in why(refused) and "run the tests" in why(refused)
-    tid, head = team_id(), workspace.head(team_id())
-    live_review.store(tid, {"version": head, "counts": {"high": 2, "medium": 1, "low": 0}})
-    refused = leader.post("/api/student/workspace/lock")
-    assert refused.status_code == 409 and 'fix the 2 "must fix" problems' in why(refused)
-    live_review.store(tid, {"version": head, "counts": {"high": 0, "medium": 1, "low": 0}})  # "should fix" is allowed
-    with SessionLocal() as db:
-        from app.models import User, WorkspaceEvent
-        s1 = db.query(User).filter(User.login_id == "s1").one().id
-        db.add(WorkspaceEvent(team_id=tid, user_id=s1, kind="run", path="", detail={"mode": "tests", "ok": False}))
-        db.commit()
-    refused = leader.post("/api/student/workspace/lock")
-    assert refused.status_code == 409 and "without failing" in why(refused) and "must fix" not in why(refused)
-    with SessionLocal() as db:
-        db.add(WorkspaceEvent(team_id=tid, user_id=s1, kind="run", path="", detail={"mode": "tests", "ok": True},
-                              at=now() + timedelta(seconds=1)))
-        db.commit()
+    # submitting is not gated by the steps: what is still open comes back as advice
+    tid = team_id()
+    live_review.store(tid, {"version": workspace.head(tid), "counts": {"high": 2, "medium": 1, "low": 0}})
     done = leader.post("/api/student/workspace/lock")
     assert done.status_code == 200, done.text
+    assert any('"must fix"' in step for step in done.json()["open_steps"])
     version = done.json()["commit"]
     state = leader.get("/api/student/state").json()
-    assert state["phase"] == "locked" and state["submission"]["repo"] == f"portal/team-{team_id()}"
-    # work carries on after the lock; the locked version stays as it was
+    assert state["phase"] == "locked" and state["submission"]["repo"] == f"portal/team-{tid}" and not state["reopened"]
+    refused = leader.post("/api/student/workspace/lock")
+    assert refused.status_code == 409 and "already submitted" in why(refused)
+    # work carries on after submitting; the submitted version stays as it was
     leader.put("/api/student/workspace/file", json={"path": "later.py", "content": "LATER = True\n"})
     with SessionLocal() as db:
         sub = db.query(Submission).one()
+        sub_id = sub.id
         ctx = SimpleNamespace(sub=sub, repo_token=None, root=None)
         real_snapshot(ctx)
         names = sorted(p.name for p in ctx.root.iterdir() if p.name != ".git")
     assert names == ["README.md", "calc.py", "test_calc.py"] and sub.commit_sha == version
     shutil.rmtree(ctx.root, ignore_errors=True)
+    # the admin sends it back for changes, with a note; the team submits again into the same submission
+    assert admin.post(f"/api/admin/submissions/{sub_id}/reopen", json={"note": " "}).status_code == 400
+    assert admin.post(f"/api/admin/submissions/{sub_id}/reopen", json={"note": "Add input checks to add()."}).status_code == 200
+    assert admin.post(f"/api/admin/submissions/{sub_id}/reopen", json={"note": "Again"}).status_code == 409
+    state = leader.get("/api/student/state").json()
+    assert state["phase"] == "select" and state["reopened"]["note"] == "Add input checks to add()."
+    again = leader.post("/api/student/workspace/lock")
+    assert again.status_code == 200, again.text
+    with SessionLocal() as db:
+        sub = db.query(Submission).one()
+        assert (sub.id, sub.status, sub.error) == (sub_id, "locked", None)
+        assert sub.commit_sha == again.json()["commit"] != version
+    assert leader.get("/api/student/state").json()["phase"] == "locked"
 
 
 def test_teachers_see_how_the_project_was_built(ws, admin):

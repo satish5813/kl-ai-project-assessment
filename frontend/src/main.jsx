@@ -30,10 +30,10 @@ function Login({ onDone }) {
         <Brand />
         <div>
           <h1>Every mark comes with the line of code that earned it.</h1>
-          <p>Your team locks one GitHub project. Tools and AI reviewers read it, each student answers questions on their own code, and a faculty admin approves the marks.</p>
+          <p>Your team submits its project. Tools and AI reviewers read it, each student answers questions on their own code, and a faculty admin approves the marks.</p>
         </div>
         <MiniFlow steps={[
-          { label: 'Lock project', sub: 'Team leader, once' },
+          { label: 'Submit project', sub: 'Reopened if changes are needed' },
           { label: 'Review', sub: 'Tools and AI agents' },
           { label: 'Interview', sub: 'On your own code' },
           { label: 'Approved report', sub: 'Marks out of 100', kind: 'out' },

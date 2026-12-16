@@ -398,8 +398,10 @@ def review_points(db, sub) -> dict:
     # ponytail: live keeps the first 60 findings; a point whose findings all fall past them shows as fixed
     live_keys = {(f["tool"], f["rule"], f["file"]) for f in live or []}
     marks = {}
-    for e in (db.query(WorkspaceEvent).filter(WorkspaceEvent.team_id == sub.team_id, WorkspaceEvent.kind == "point")
-              .order_by(WorkspaceEvent.at)):
+    events = db.query(WorkspaceEvent).filter(WorkspaceEvent.team_id == sub.team_id, WorkspaceEvent.kind == "point")
+    if getattr(sub, "locked_at", None):  # ticks from before a submission belong to an earlier review
+        events = events.filter(WorkspaceEvent.at >= sub.locked_at)
+    for e in events.order_by(WorkspaceEvent.at):
         marks[e.path] = {"done": (e.detail or {}).get("done"), "by": e.user.name if e.user else None, "at": iso(e.at)}
     tests_ok = _latest_test_run(db, sub.team_id)
     points = []

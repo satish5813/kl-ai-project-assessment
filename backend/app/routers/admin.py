@@ -627,6 +627,36 @@ class DeleteBody(BaseModel):
     reason: str
 
 
+class ReopenBody(BaseModel):
+    note: str
+
+
+@router.post("/submissions/{submission_id}/reopen")
+def reopen_submission(submission_id: int, body: ReopenBody, admin: User = Depends(require_admin),
+                      db: Session = Depends(get_db)):
+    """Send a submitted project back to the team for changes. The team works on, submits again into the same
+    submission, and that version is reviewed afresh. The version submitted before stays tagged in the workspace."""
+    sub = _sub(db, submission_id)
+    note = body.note.strip()
+    if not note:
+        raise HTTPException(400, "Write what the team should change, so they know what to do.")
+    if sub.status in ("queued", "processing"):
+        raise HTTPException(409, "This project is being reviewed right now. Wait for it to finish, then reopen it.")
+    if sub.status == "reopened":
+        raise HTTPException(409, "This project is already open for changes.")
+    if now() > sub.window.closes_at:
+        raise HTTPException(409, "The assessment window has closed, so the team could not submit again. "
+                                 "Extend the window's closing date first, then reopen.")
+    from .. import workspace
+    if sub.repo_full_name == workspace.repo_name(sub.team_id):
+        workspace.tag(sub.team_id, f"submitted-{sub.id}-{int(now().timestamp())}", sub.commit_sha)
+    audit(db, admin, "project_reopened", f"submission:{sub.id}",
+          {"team": sub.team.name, "status": sub.status, "commit": sub.commit_sha, "note": note})
+    sub.status, sub.error = "reopened", note[:2000]
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/submissions/{submission_id}/delete")
 def delete_submission(submission_id: int, body: DeleteBody, admin: User = Depends(require_admin),
                       db: Session = Depends(get_db)):
