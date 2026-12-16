@@ -69,7 +69,8 @@ class Submission(Base):
     commit_sha: Mapped[str] = mapped_column(String(40))
     locked_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     locked_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    # locked | queued | processing | reviewed | approved | failed
+    # locked (submitted) | queued | processing | reviewed | approved | failed | reopened (admin asked for changes;
+    # `error` then holds the admin's note, and the team submits again into this same row)
     status: Mapped[str] = mapped_column(String(16), default="locked", index=True)
     project_type: Mapped[str | None] = mapped_column(String(60), nullable=True)
     plagiarism_pct: Mapped[float | None] = mapped_column(Float, nullable=True)

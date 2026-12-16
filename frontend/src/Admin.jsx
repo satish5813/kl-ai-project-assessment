@@ -63,6 +63,8 @@ function Submission({ id, onBack }) {
   const [notice, setNotice] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [why, setWhy] = useState('')
+  const [reopening, setReopening] = useState(false)
+  const [change, setChange] = useState('')
   const load = async () => {
     const next = await api(`/admin/submissions/${id}`)
     setData(next)
@@ -198,9 +200,21 @@ function Submission({ id, onBack }) {
           {data.status === 'locked' && <button className="primary" onClick={() => act(`/admin/submissions/${id}/start`, undefined, 'Review started. Follow it on the Live processing tab.')}>Start review</button>}
           {['reviewed', 'approved'].includes(data.status) && <button onClick={() => act(`/admin/submissions/${id}/run-project`, undefined, 'The project is being started. Open the Running app tab and reload in a few minutes.')}>Run project and take screenshots</button>}
           {data.status === 'locked' && <button onClick={() => act(`/admin/submissions/${id}/unlock`, undefined, 'Unlocked.').then(onBack)}>Unlock project</button>}
+          {['locked', 'reviewed', 'approved', 'failed'].includes(data.status) && <button onClick={() => setReopening(!reopening)}>Reopen for changes</button>}
           <button className="danger" onClick={() => setDeleting(!deleting)}>Delete project</button>
         </div>
       </div>
+      {reopening && (
+        <div className="card grid">
+          <h2>Reopen for changes?</h2>
+          <p className="muted">{data.team} can then change their code and submit again. The new version is reviewed afresh; this review, its marks and interviews are cleared when they submit. The version submitted now stays saved.</p>
+          <label>What should the team change? (the team sees this)<textarea rows={3} value={change} onChange={(e) => setChange(e.target.value)} placeholder="Add tests for the login page and fix the 2 security warnings." /></label>
+          <div className="row">
+            <button className="primary" onClick={() => act(`/admin/submissions/${id}/reopen`, { note: change }, 'Reopened. The team sees your note and can submit again.').then(() => setReopening(false))}>Reopen for changes</button>
+            <button onClick={() => setReopening(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {deleting && (
         <div className="card grid" style={{ borderColor: '#e7c1bd' }}>
           <h2>Delete this project?</h2>
@@ -209,7 +223,9 @@ function Submission({ id, onBack }) {
           <div className="row"><button className="danger solid" onClick={remove}>Delete project</button><button onClick={() => setDeleting(false)}>Keep it</button></div>
         </div>
       )}
-      {data.error && <div className="error">{data.error}</div>}
+      {data.error && (data.status === 'reopened'
+        ? <div className="notice warn"><b>Open for changes.</b> Your note to the team: {data.error}</div>
+        : <div className="error">{data.error}</div>)}
       <ErrorNote error={error} />
       {notice && <div className="notice">{notice}</div>}
 

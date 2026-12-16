@@ -56,7 +56,7 @@ def _submission(db: Session, user: User, window: Window | None) -> Submission | 
 
 
 def _phase(window: Window | None, sub: Submission | None) -> str:
-    if sub:
+    if sub and sub.status != "reopened":  # reopened: the team can work and submit again while the window is open
         return {"locked": "locked", "queued": "locked"}.get(sub.status, sub.status)
     if not window:
         return "none"
@@ -88,6 +88,7 @@ def state(user: User = Depends(require_student), db: Session = Depends(get_db)):
         "window": window_json(window) if window else None,
         "phase": _phase(window, sub),
         "submission": None, "interview": None, "result": None,
+        "reopened": {"note": sub.error or "", "at": iso(sub.locked_at)} if sub and sub.status == "reopened" else None,
     }
     if sub:
         locker = db.get(User, sub.locked_by)
@@ -200,9 +201,31 @@ def _need_open_window(db: Session, user: User) -> Window:
         raise HTTPException(403, "Project selection has not been opened by the admin yet.")
     if current > window.closes_at:
         raise HTTPException(403, "The selection window has closed.")
-    if _submission(db, user, window):
-        raise HTTPException(409, "Your team's project is already locked.")
+    existing = _submission(db, user, window)
+    if existing and existing.status != "reopened":
+        raise HTTPException(409, "Your team's project is already submitted for review.")
     return window
+
+
+def place_submission(db: Session, team_id: int, window: Window, **fields) -> Submission:
+    """A new submission, or a reopened one submitted again. There is one row per team and window, so a reopened row
+    takes the new version and starts afresh: the old review, marks and interviews are cleared."""
+    sub = db.query(Submission).filter(Submission.team_id == team_id, Submission.window_id == window.id).first()
+    if sub is None:
+        sub = Submission(team_id=team_id, window_id=window.id, **fields)
+        db.add(sub)
+    else:
+        for key, value in fields.items():
+            setattr(sub, key, value)
+        sub.status, sub.error, sub.report, sub.stack, sub.project_type = "locked", None, None, None, None
+        sub.plagiarism_pct = sub.ai_content_pct = sub.suggested_total = sub.final_total = None
+        sub.suggested_grade = sub.final_grade = sub.override_reason = None
+        sub.approved_by = sub.approved_at = None
+        sub.stages.clear()
+        sub.scores.clear()
+        sub.interviews.clear()
+    db.flush()
+    return sub
 
 
 def _need_leader(user: User) -> None:
@@ -255,10 +278,8 @@ def lock(body: LockBody, user: User = Depends(require_student), db: Session = De
         raise HTTPException(404, "That branch does not exist in the repository.")
     if not github.has_code(info["full_name"], token):
         raise HTTPException(400, f"This GitHub project {NO_CODE}, push it to GitHub, then lock.")
-    sub = Submission(team_id=user.team_id, window_id=window.id, repo_full_name=info["full_name"], branch=head["name"],
-                     commit_sha=head["sha"], locked_by=user.id, locked_at=now())
-    db.add(sub)
-    db.flush()
+    sub = place_submission(db, user.team_id, window, repo_full_name=info["full_name"], branch=head["name"],
+                           commit_sha=head["sha"], locked_by=user.id, locked_at=now())
     audit(db, user, "project_locked", f"submission:{sub.id}",
           {"repo": info["full_name"], "branch": head["name"], "commit": head["sha"]})
     db.commit()
